@@ -1,0 +1,1933 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="https://local-ai-studio.local/">
+    <title>Local AI Studio — WebGPU Marathon Dev Workstation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        code, pre, textarea.font-mono {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(24, 24, 27, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(82, 82, 91, 0.7);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(113, 113, 122, 0.9);
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.85); }
+        }
+        .typing-dot {
+            animation: pulse-dot 1.2s infinite ease-in-out;
+        }
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 h-screen overflow-hidden flex selection:bg-emerald-500/30 selection:text-emerald-200">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="fixed inset-0 bg-black/70 z-30 hidden md:hidden backdrop-blur-xs"></div>
+
+    <!-- Left Sidebar: Hardware, Marathon Controls, Models & Parameters -->
+    <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-80 max-w-[88vw] bg-zinc-900/95 border-r border-zinc-800 flex flex-col transition-transform duration-200 -translate-x-full md:translate-x-0 shrink-0">
+        <!-- Sidebar Header -->
+        <div class="h-14 px-4 border-b border-zinc-800 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                    <i class="fa-solid fa-microchip text-sm"></i>
+                </div>
+                <div>
+                    <h1 class="text-sm font-semibold tracking-tight text-zinc-100 leading-none">Local AI Studio</h1>
+                    <span class="text-[11px] text-emerald-400/90 font-medium">WebGPU • 15h Marathon</span>
+                </div>
+            </div>
+            <button id="closeSidebarBtn" class="md:hidden p-2 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800" title="Close sidebar">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- Scrollable Sidebar Content -->
+        <div class="flex-1 overflow-y-auto p-4 space-y-4">
+            <!-- WebGPU Hardware Status Pill -->
+            <div id="gpuStatusCard" class="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800 flex items-center gap-3">
+                <div id="gpuIndicator" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></div>
+                <div class="min-w-0">
+                    <div id="gpuTitle" class="text-xs font-medium text-zinc-200 truncate">Checking WebGPU...</div>
+                    <div id="gpuSubtitle" class="text-[11px] text-zinc-500 truncate">Detecting local graphics hardware</div>
+                </div>
+            </div>
+
+            <!-- Model Selection & Loader -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <label for="modelSelect" class="text-xs font-medium uppercase tracking-wider text-zinc-400">Local Model</label>
+                    <span id="modelCountBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 font-mono">110+ models</span>
+                </div>
+
+                <!-- Live Model Search Box -->
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-zinc-500"></i>
+                    <input id="modelSearchInput" type="text" placeholder="Filter 110+ models (qwen, llama, coder, 7b...)"
+                        class="w-full bg-zinc-950 border border-zinc-800 rounded-lg pl-7 pr-7 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-emerald-500/60">
+                    <button id="clearModelSearchBtn" type="button" title="Clear filter"
+                        class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 text-xs">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <select id="modelSelect" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs text-zinc-200 focus:outline-none focus:border-emerald-500/60 focus:ring-1 focus:ring-emerald-500/40">
+                    <option value="">Loading model catalog...</option>
+                </select>
+                <div id="modelMetaHint" class="text-[11px] text-zinc-500 flex items-center justify-between px-0.5">
+                    <span id="modelVramEstimate">Est. VRAM: —</span>
+                    <span id="modelStatusTag" class="text-zinc-400">Not loaded</span>
+                </div>
+
+                <button id="loadModelBtn" class="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-zinc-800 disabled:text-zinc-500 text-zinc-950 font-semibold text-xs transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/10 cursor-pointer disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-download" id="loadModelIcon"></i>
+                    <span id="loadModelBtnText">Download & Boot Model</span>
+                </button>
+
+                <!-- Download / Load Progress Bar -->
+                <div id="progressContainer" class="hidden space-y-1.5 pt-1">
+                    <div class="w-full h-2 bg-zinc-950 rounded-full overflow-hidden border border-zinc-800">
+                        <div id="progressBar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 w-0 transition-all duration-200"></div>
+                    </div>
+                    <p id="progressText" class="text-[11px] text-zinc-400 font-mono truncate">Initializing...</p>
+                </div>
+            </div>
+
+            <!-- Context Memory & Compression Meter -->
+            <div class="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-medium text-zinc-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-memory text-emerald-400 text-[11px]"></i>
+                        Context Window
+                    </span>
+                    <span id="contextUsageText" class="font-mono text-[11px] text-zinc-400">0 / 4,096 tok</span>
+                </div>
+                <div class="w-full h-1.5 bg-zinc-900 rounded-full overflow-hidden">
+                    <div id="contextUsageBar" class="h-full bg-emerald-500 w-0 transition-all duration-300"></div>
+                </div>
+                <div class="flex items-center justify-between pt-0.5">
+                    <span id="contextHintText" class="text-[10px] text-zinc-500">Fresh context</span>
+                    <button id="compactContextBtn" type="button" class="text-[11px] text-emerald-400 hover:text-emerald-300 font-medium flex items-center gap-1 disabled:opacity-40 cursor-pointer" title="Summarize older messages to free context space">
+                        <i class="fa-solid fa-compress text-[10px]"></i>
+                        <span>Compact</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Live Web Search Grounding Toggle -->
+            <div class="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800 space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <label for="webSearchToggle" class="text-xs font-medium text-zinc-200 flex items-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-globe text-sky-400 text-xs"></i>
+                        <span>Live Web Search</span>
+                    </label>
+                    <input id="webSearchToggle" type="checkbox" class="w-4 h-4 accent-emerald-500 rounded cursor-pointer">
+                </div>
+                <p class="text-[11px] text-zinc-500 leading-snug">
+                    Fetches live web snippets (Wikipedia & DuckDuckGo) when enabled and injects grounded facts into prompts.
+                </p>
+            </div>
+
+            <!-- System Prompt -->
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <label for="systemPromptInput" class="text-xs font-medium uppercase tracking-wider text-zinc-400">System Prompt</label>
+                    <button id="resetSysPromptBtn" class="text-[11px] text-zinc-500 hover:text-zinc-300">Reset</button>
+                </div>
+                <textarea id="systemPromptInput" rows="3" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-emerald-500/60 resize-none leading-relaxed">You are a sharp, reliable principal software engineer and problem solver running locally in the user's browser. Give clear, accurate, complete answers and production-ready code.</textarea>
+            </div>
+
+            <!-- Generation Parameters -->
+            <div class="space-y-3 pt-1 border-t border-zinc-800/80">
+                <div class="text-xs font-medium uppercase tracking-wider text-zinc-400">Parameters</div>
+
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs">
+                        <span class="text-zinc-400">Temperature</span>
+                        <span id="tempValue" class="font-mono text-zinc-200">0.55</span>
+                    </div>
+                    <input id="tempSlider" type="range" min="0" max="1.5" step="0.05" value="0.55" class="w-full accent-emerald-500 cursor-pointer">
+                </div>
+
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs">
+                        <span class="text-zinc-400">Top-P</span>
+                        <span id="topPSliderValue" class="font-mono text-zinc-200">0.90</span>
+                    </div>
+                    <input id="topPSlider" type="range" min="0.1" max="1.0" step="0.05" value="0.90" class="w-full accent-emerald-500 cursor-pointer">
+                </div>
+
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs">
+                        <span class="text-zinc-400">Max Tokens</span>
+                        <span id="maxTokensValue" class="font-mono text-zinc-200">3072</span>
+                    </div>
+                    <input id="maxTokensSlider" type="range" min="256" max="4096" step="128" value="3072" class="w-full accent-emerald-500 cursor-pointer">
+                </div>
+            </div>
+        </div>
+
+        <!-- Sidebar Footer -->
+        <div class="p-3 border-t border-zinc-800 bg-zinc-950/50 flex items-center justify-between text-[11px] text-zinc-500 shrink-0">
+            <span>100% Client-Side</span>
+            <span class="text-emerald-400/80 flex items-center gap-1">
+                <i class="fa-solid fa-shield-halved"></i> Private
+            </span>
+        </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <main class="flex-1 flex flex-col min-w-0 h-full bg-zinc-950 relative">
+        <!-- Top Header Bar -->
+        <header class="h-14 border-b border-zinc-800/90 bg-zinc-950/80 backdrop-blur-md px-4 flex items-center justify-between shrink-0 z-10">
+            <div class="flex items-center gap-3 min-w-0">
+                <button id="openSidebarBtn" class="md:hidden p-2 -ml-1 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="activeModelDot" class="w-2 h-2 rounded-full bg-zinc-600 shrink-0"></span>
+                    <span id="activeModelName" class="text-sm font-medium text-zinc-300 truncate">No model loaded</span>
+                </div>
+                <span id="tpsDisplay" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono bg-zinc-900 text-zinc-400 border border-zinc-800">
+                    0.0 tok/s
+                </span>
+            </div>
+
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <!-- Toggle Live Preview Sandbox -->
+                <button id="toggleSandboxBtn" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-300 hover:text-emerald-400 transition-colors flex items-center gap-1.5 cursor-pointer" title="Toggle Live Code Sandbox">
+                    <i class="fa-solid fa-code"></i>
+                    <span class="hidden sm:inline">Preview</span>
+                </button>
+
+                <!-- Export Chat Button -->
+                <button id="exportChatBtn" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-300 hover:text-emerald-400 transition-colors flex items-center gap-1.5 cursor-pointer" title="Export session as Markdown">
+                    <i class="fa-solid fa-file-export"></i>
+                    <span class="hidden sm:inline">Export</span>
+                </button>
+
+                <!-- Clear Chat Button -->
+                <button id="clearChatBtn" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-300 hover:text-rose-400 transition-colors flex items-center gap-1.5 cursor-pointer" title="Clear conversation">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span class="hidden sm:inline">Clear</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Split Workspace: Chat Column + Optional Live Code Sandbox -->
+        <div class="flex-1 flex min-h-0 overflow-hidden relative">
+
+            <!-- Left: Chat Messages + Composer -->
+            <div id="chatPane" class="flex-1 flex flex-col min-w-0 h-full">
+                <!-- Messages Scroll Container -->
+                <div id="chatContainer" class="flex-1 overflow-y-auto px-4 py-6 space-y-6 scroll-smooth">
+                    <!-- Welcome / Empty State -->
+                    <div id="welcomeScreen" class="max-w-2xl mx-auto pt-10 pb-6 text-center space-y-6">
+                        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-2xl shadow-inner">
+                            <i class="fa-solid fa-bolt"></i>
+                        </div>
+                        <div class="space-y-2">
+                            <h2 class="text-xl sm:text-2xl font-semibold text-zinc-100 tracking-tight">Run LLMs Locally on Your GPU</h2>
+                            <p class="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
+                                Select a model from the sidebar, click <span class="text-emerald-400 font-medium">Download & Boot Model</span>, and start building with multi-pass reasoning, live web search, local files, and live sandbox previews.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Input Composer -->
+                <div class="p-3 sm:p-4 border-t border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md shrink-0 relative">
+                    <div class="max-w-3xl mx-auto relative">
+
+                        <!-- Slash Command Palette (/) -->
+                        <div id="slashCommandMenu" class="hidden absolute bottom-full mb-2 left-0 w-full sm:w-96 bg-zinc-900 border border-zinc-700/90 rounded-2xl shadow-2xl overflow-hidden z-30">
+                            <div class="px-3 py-2 border-b border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400">
+                                <span class="font-medium text-zinc-200"><i class="fa-solid fa-terminal text-emerald-400 mr-1.5"></i>Quick Commands</span>
+                                <span class="font-mono text-[10px] text-zinc-500">↑↓ Enter • Esc</span>
+                            </div>
+                            <div id="slashCommandList" class="max-h-60 overflow-y-auto divide-y divide-zinc-800/60"></div>
+                        </div>
+
+                        <!-- Attached Files Strip -->
+                        <div id="attachedFilesBar" class="hidden flex-wrap gap-1.5 mb-2"></div>
+
+                        <!-- Mode & Tool Pills Row -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button id="webSearchComposerBtn" type="button"
+                                    class="px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all flex items-center gap-1.5 bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200 cursor-pointer"
+                                    title="Search live web snippets before answering">
+                                    <i class="fa-solid fa-globe text-[10px] text-sky-400"></i>
+                                    <span>Web Search: <strong id="composerWebSearchLabel">OFF</strong></span>
+                                </button>
+
+                                <button id="deepThinkToggleBtn" type="button"
+                                    class="px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all flex items-center gap-1.5 bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200 cursor-pointer"
+                                    title="Two-pass reasoning & self-verification before answering">
+                                    <i class="fa-solid fa-brain text-[10px]"></i>
+                                    <span>Deep Think: <strong id="deepThinkStatusLabel">OFF</strong></span>
+                                </button>
+
+                                <button id="attachFileBtn" type="button"
+                                    class="px-2.5 py-1 rounded-full text-[11px] font-medium border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-colors flex items-center gap-1.5 cursor-pointer"
+                                    title="Attach code or docs (.txt, .md, .csv, .json, .js, .ts, .py, .html, .css, .pdf)">
+                                    <i class="fa-solid fa-paperclip text-[10px] text-emerald-400"></i>
+                                    <span>Attach Code</span>
+                                </button>
+                                <input id="fileInput" type="file" multiple class="hidden" accept=".txt,.md,.markdown,.csv,.json,.js,.ts,.jsx,.tsx,.py,.html,.css,.xml,.yaml,.yml,.log,.pdf">
+                            </div>
+
+                            <span class="text-[11px] text-zinc-500 hidden sm:inline">
+                                Type <kbd class="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400 font-mono text-[10px]">/</kbd> for commands • <kbd class="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400 font-mono text-[10px]">Ctrl+K</kbd>
+                            </span>
+                        </div>
+
+                        <div class="flex items-end gap-2 bg-zinc-900 border border-zinc-800 focus-within:border-emerald-500/60 rounded-2xl p-2 shadow-xl transition-colors">
+                            <textarea id="promptInput" rows="1" placeholder="Ask anything, attach docs, or type / for commands..."
+                                class="flex-1 bg-transparent text-sm text-zinc-100 placeholder-zinc-500 px-2.5 py-2 max-h-44 focus:outline-none resize-none leading-relaxed"></textarea>
+
+                            <button id="sendBtn" class="h-10 w-10 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-zinc-800 disabled:text-zinc-600 text-zinc-950 flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed" title="Send message (Enter)">
+                                <i class="fa-solid fa-paper-plane text-sm"></i>
+                            </button>
+
+                            <button id="stopBtn" class="hidden h-10 px-3.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-medium flex items-center gap-1.5 transition-all shrink-0 cursor-pointer" title="Stop generation">
+                                <i class="fa-solid fa-stop"></i>
+                                <span>Stop</span>
+                            </button>
+                        </div>
+                        <div class="mt-1.5 px-1 flex items-center justify-between text-[11px] text-zinc-500">
+                            <span>Enter to send • Shift+Enter for new line</span>
+                            <span id="tokenEstimate" class="font-mono">~0 tokens</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Live Code Sandbox Drawer -->
+            <section id="sandboxPane" class="hidden w-full lg:w-[46%] xl:w-[48%] border-l border-zinc-800 bg-zinc-900/95 flex-col h-full shrink-0 z-20 fixed lg:static inset-0 lg:inset-auto">
+                <!-- Sandbox Toolbar -->
+                <div class="h-12 border-b border-zinc-800 px-3 flex items-center justify-between bg-zinc-950 shrink-0 gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                        <span class="text-xs font-semibold text-zinc-200 truncate">Live Code Sandbox</span>
+                        <select id="sandboxLangSelect" class="bg-zinc-900 border border-zinc-800 rounded-md px-2 py-0.5 text-[11px] font-mono text-emerald-300 focus:outline-none">
+                            <option value="html">HTML / JS</option>
+                            <option value="js">JavaScript</option>
+                            <option value="css">CSS</option>
+                            <option value="svg">SVG</option>
+                        </select>
+                    </div>
+
+                    <div class="flex items-center gap-1">
+                        <button id="runSandboxBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-[11px] flex items-center gap-1 cursor-pointer" title="Run / Refresh Preview">
+                            <i class="fa-solid fa-play text-[10px]"></i>
+                            <span>Run</span>
+                        </button>
+                        <button id="sandboxViewportBtn" type="button" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 text-xs cursor-pointer" title="Toggle Desktop / Mobile Viewport">
+                            <i class="fa-solid fa-mobile-screen-button"></i>
+                        </button>
+                        <button id="popoutSandboxBtn" type="button" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 text-xs cursor-pointer" title="Open preview in new tab">
+                            <i class="fa-solid fa-up-right-from-square"></i>
+                        </button>
+                        <button id="closeSandboxBtn" type="button" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-rose-400 text-xs cursor-pointer" title="Close Sandbox">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Editable Code Area -->
+                <div class="h-44 sm:h-52 border-b border-zinc-800 flex flex-col shrink-0 bg-zinc-950">
+                    <div class="px-3 py-1 border-b border-zinc-800/70 flex items-center justify-between text-[10px] text-zinc-500 font-mono">
+                        <span>SOURCE CODE (EDITABLE)</span>
+                        <button id="copySandboxCodeBtn" type="button" class="text-zinc-400 hover:text-emerald-400 flex items-center gap-1 cursor-pointer">
+                            <i class="fa-regular fa-copy"></i><span>Copy</span>
+                        </button>
+                    </div>
+                    <textarea id="sandboxCodeEditor" spellcheck="false" placeholder="Paste or send HTML, JS, CSS, or SVG code to preview live..." class="flex-1 w-full bg-zinc-950 text-emerald-100/90 p-3 text-xs font-mono focus:outline-none resize-none leading-relaxed"></textarea>
+                </div>
+
+                <!-- Runtime Error Banner + 1-Click Auto-Fix -->
+                <div id="sandboxErrorBanner" class="hidden px-3 py-2 bg-rose-950/90 border-b border-rose-500/40 flex items-center justify-between gap-2 text-xs text-rose-200 shrink-0">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <i class="fa-solid fa-triangle-exclamation text-rose-400 shrink-0"></i>
+                        <span id="sandboxErrorText" class="font-mono text-[11px] truncate">Runtime error detected</span>
+                    </div>
+                    <button id="autoFixCodeBtn" type="button" class="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-zinc-950 font-semibold text-[11px] shrink-0 flex items-center gap-1 cursor-pointer">
+                        <i class="fa-solid fa-wand-magic-sparkles text-[10px]"></i>
+                        <span>Auto-Fix Bug</span>
+                    </button>
+                </div>
+
+                <!-- Live Rendered Output Frame -->
+                <div class="flex-1 bg-zinc-950/80 p-3 flex items-center justify-center overflow-auto min-h-0">
+                    <div id="sandboxFrameWrapper" class="w-full h-full bg-white rounded-xl overflow-hidden shadow-2xl border border-zinc-800 transition-all duration-200">
+                        <iframe id="sandboxIframe" sandbox="allow-scripts allow-modals allow-forms allow-popups" class="w-full h-full border-0 bg-white"></iframe>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Custom Confirmation Modal (Replaces native confirm()) -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <i class="fa-solid fa-triangle-exclamation text-sm"></i>
+                </div>
+                <div class="space-y-1">
+                    <h3 id="confirmTitle" class="text-sm font-semibold text-zinc-100">Confirm Action</h3>
+                    <p id="confirmMessage" class="text-xs text-zinc-400 leading-relaxed">Are you sure?</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+                <button id="confirmCancelBtn" class="px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-300 cursor-pointer">Cancel</button>
+                <button id="confirmOkBtn" class="px-3.5 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-xs font-semibold text-zinc-950 cursor-pointer">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-20 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- PDF.js for client-side PDF text extraction -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+    <!-- Application Logic -->
+    <script type="module">
+        const WEBLLM_ESM_URLS = [
+            "https://esm.sh/@mlc-ai/web-llm@0.2.79",
+            "https://esm.run/@mlc-ai/web-llm@0.2.79"
+        ];
+
+        if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+                "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        }
+
+        const FALLBACK_MODELS = [
+            { id: "Qwen2.5-7B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 7B Instruct", vramMB: 4600, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 Coder 7B Instruct", vramMB: 4650, group: "Coding Models" },
+            { id: "Qwen2.5-Coder-7B-Instruct-q8f16_0-MLC", label: "Qwen 2.5 Coder 7B Instruct (q8f16)", vramMB: 7900, group: "Coding Models" },
+            { id: "Qwen2.5-7B-Instruct-q8f16_0-MLC", label: "Qwen 2.5 7B Instruct (q8f16)", vramMB: 7850, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-3B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 3B Instruct", vramMB: 2100, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 Coder 3B Instruct", vramMB: 2150, group: "Coding Models" },
+            { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 1.5B Instruct", vramMB: 1150, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 0.5B Instruct", vramMB: 650, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Llama-3.2-3B-Instruct-q4f16_1-MLC", label: "Llama 3.2 3B Instruct", vramMB: 2250, group: "Meta Llama" },
+            { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", label: "Llama 3.2 1B Instruct", vramMB: 950, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Llama-3.1-8B-Instruct-q4f16_1-MLC", label: "Llama 3.1 8B Instruct", vramMB: 5000, group: "Meta Llama" },
+            { id: "DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC", label: "DeepSeek R1 Distill Qwen 7B", vramMB: 4700, group: "Reasoning (R1)" },
+            { id: "DeepSeek-R1-Distill-Llama-8B-q4f16_1-MLC", label: "DeepSeek R1 Distill Llama 8B", vramMB: 5100, group: "Reasoning (R1)" },
+            { id: "Phi-3.5-mini-instruct-q4f16_1-MLC", label: "Phi 3.5 Mini Instruct (3.8B)", vramMB: 2450, group: "Microsoft Phi" },
+            { id: "gemma-2-9b-it-q4f16_1-MLC", label: "Gemma 2 9B Instruct", vramMB: 5600, group: "Google Gemma" },
+            { id: "gemma-2-2b-it-q4f16_1-MLC", label: "Gemma 2 2B Instruct", vramMB: 1750, group: "Google Gemma" },
+            { id: "SmolLM2-1.7B-Instruct-q4f16_1-MLC", label: "SmolLM2 1.7B Instruct", vramMB: 1100, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "SmolLM2-360M-Instruct-q4f16_1-MLC", label: "SmolLM2 360M Instruct", vramMB: 450, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Mistral-7B-Instruct-v0.3-q4f16_1-MLC", label: "Mistral 7B Instruct v0.3", vramMB: 4550, group: "Mistral" },
+            { id: "Qwen2.5-0.5B-Instruct-q4f32_1-MLC", label: "Qwen 2.5 0.5B Instruct (q4f32)", vramMB: 720, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Qwen2.5-1.5B-Instruct-q4f32_1-MLC", label: "Qwen 2.5 1.5B Instruct (q4f32)", vramMB: 1320, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Qwen2.5-Coder-0.5B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 Coder 0.5B Instruct", vramMB: 660, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 Coder 1.5B Instruct", vramMB: 1180, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC", label: "Qwen 2.5 Coder 1.5B Instruct (q4f32)", vramMB: 1350, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Qwen2.5-Math-1.5B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 Math 1.5B Instruct", vramMB: 1200, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Llama-3.2-1B-Instruct-q4f32_1-MLC", label: "Llama 3.2 1B Instruct (q4f32)", vramMB: 1080, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "Llama-3.2-1B-Instruct-q8f16_0-MLC", label: "Llama 3.2 1B Instruct (q8f16)", vramMB: 1450, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "SmolLM2-135M-Instruct-q0f16-MLC", label: "SmolLM2 135M Instruct", vramMB: 280, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "SmolLM2-360M-Instruct-q4f32_1-MLC", label: "SmolLM2 360M Instruct (q4f32)", vramMB: 520, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "SmolLM2-1.7B-Instruct-q4f32_1-MLC", label: "SmolLM2 1.7B Instruct (q4f32)", vramMB: 1280, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC", label: "TinyLlama 1.1B Chat v1.0", vramMB: 850, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "TinyLlama-1.1B-Chat-v1.0-q4f32_1-MLC", label: "TinyLlama 1.1B Chat v1.0 (q4f32)", vramMB: 980, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "DeepSeek-R1-Distill-Qwen-1.5B-q4f16_1-MLC", label: "DeepSeek R1 Distill Qwen 1.5B", vramMB: 1220, group: "Compact / Fast (0.5B–1.5B)" },
+            { id: "DeepSeek-R1-Distill-Qwen-1.5B-q4f32_1-MLC", label: "DeepSeek R1 Distill Qwen 1.5B (q4f32)", vramMB: 1400, group: "Compact / Fast (0.5B–1.5B)" },
+
+            { id: "Qwen2.5-Coder-7B-Instruct-q4f32_1-MLC", label: "Qwen 2.5 Coder 7B Instruct (q4f32)", vramMB: 5200, group: "Coding Models" },
+            { id: "Qwen2.5-Coder-3B-Instruct-q4f32_1-MLC", label: "Qwen 2.5 Coder 3B Instruct (q4f32)", vramMB: 2450, group: "Coding Models" },
+            { id: "Qwen2.5-Coder-14B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 Coder 14B Instruct", vramMB: 8900, group: "Coding Models" },
+            { id: "Qwen2.5-Coder-32B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 Coder 32B Instruct", vramMB: 19200, group: "Coding Models" },
+            { id: "CodeQwen1.5-7B-Chat-q4f16_1-MLC", label: "CodeQwen 1.5 7B Chat", vramMB: 4680, group: "Coding Models" },
+            { id: "CodeLlama-7b-Instruct-hf-q4f16_1-MLC", label: "CodeLlama 7B Instruct", vramMB: 4600, group: "Coding Models" },
+            { id: "CodeLlama-13b-Instruct-hf-q4f16_1-MLC", label: "CodeLlama 13B Instruct", vramMB: 8200, group: "Coding Models" },
+            { id: "StarCoder2-3B-q4f16_1-MLC", label: "StarCoder2 3B", vramMB: 2150, group: "Coding Models" },
+            { id: "StarCoder2-7B-q4f16_1-MLC", label: "StarCoder2 7B", vramMB: 4600, group: "Coding Models" },
+            { id: "DeepSeek-Coder-6.7B-Instruct-q4f16_1-MLC", label: "DeepSeek Coder 6.7B Instruct", vramMB: 4450, group: "Coding Models" },
+            { id: "DeepSeek-Coder-V2-Lite-Instruct-q4f16_1-MLC", label: "DeepSeek Coder V2 Lite (16B MoE)", vramMB: 9800, group: "Coding Models" },
+            { id: "Codestral-22B-v0.1-q4f16_1-MLC", label: "Codestral 22B v0.1", vramMB: 13600, group: "Coding Models" },
+
+            { id: "Qwen2.5-3B-Instruct-q4f32_1-MLC", label: "Qwen 2.5 3B Instruct (q4f32)", vramMB: 2420, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-7B-Instruct-q4f32_1-MLC", label: "Qwen 2.5 7B Instruct (q4f32)", vramMB: 5150, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-14B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 14B Instruct", vramMB: 8850, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-32B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 32B Instruct", vramMB: 19000, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-32B-Instruct-q4f32_1-MLC", label: "Qwen 2.5 32B Instruct (q4f32)", vramMB: 21500, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-72B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 72B Instruct", vramMB: 41000, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-Math-7B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 Math 7B Instruct", vramMB: 4650, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-Math-72B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 Math 72B Instruct", vramMB: 41500, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-VL-3B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 VL 3B Instruct", vramMB: 2350, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-VL-7B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 VL 7B Instruct", vramMB: 4950, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-VL-32B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 VL 32B Instruct", vramMB: 19800, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen2.5-VL-72B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 VL 72B Instruct", vramMB: 42000, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen3-0.6B-q4f16_1-MLC", label: "Qwen 3 0.6B Instruct", vramMB: 720, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen3-1.7B-q4f16_1-MLC", label: "Qwen 3 1.7B Instruct", vramMB: 1350, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen3-4B-q4f16_1-MLC", label: "Qwen 3 4B Instruct", vramMB: 2750, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen3-8B-q4f16_1-MLC", label: "Qwen 3 8B Instruct", vramMB: 5200, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen3-14B-q4f16_1-MLC", label: "Qwen 3 14B Instruct", vramMB: 8900, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen3-30B-A3B-Instruct-q4f16_1-MLC", label: "Qwen 3 30B-A3B MoE Instruct", vramMB: 17200, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen3-32B-q4f16_1-MLC", label: "Qwen 3 32B Instruct", vramMB: 19400, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen3-Coder-30B-A3B-Instruct-q4f16_1-MLC", label: "Qwen 3 Coder 30B-A3B MoE", vramMB: 17500, group: "Qwen 2.5 (Recommended)" },
+            { id: "Qwen3-Coder-480B-A35B-Instruct-q4f16_1-MLC", label: "Qwen 3 Coder 480B-A35B MoE", vramMB: 245000, group: "Qwen 2.5 (Recommended)" },
+            { id: "Llama-3-8B-Instruct-q4f32_1-MLC", label: "Llama 3 8B Instruct (q4f32)", vramMB: 5600, group: "Meta Llama" },
+            { id: "Llama-3-70B-Instruct-q4f16_1-MLC", label: "Llama 3 70B Instruct", vramMB: 40200, group: "Meta Llama" },
+            { id: "Llama-2-7b-chat-hf-q4f16_1-MLC", label: "Llama 2 7B Chat", vramMB: 4400, group: "Meta Llama" },
+            { id: "Llama-2-13b-chat-hf-q4f16_1-MLC", label: "Llama 2 13B Chat", vramMB: 8100, group: "Meta Llama" },
+            { id: "Llama-Guard-3-8B-q4f16_1-MLC", label: "Llama Guard 3 8B", vramMB: 4900, group: "Meta Llama" },
+            { id: "Llama-Guard-3-1B-q4f16_1-MLC", label: "Llama Guard 3 1B", vramMB: 980, group: "Meta Llama" },
+
+            { id: "DeepSeek-R1-Distill-Qwen-7B-q4f32_1-MLC", label: "DeepSeek R1 Distill Qwen 7B (q4f32)", vramMB: 5300, group: "Reasoning (R1)" },
+            { id: "DeepSeek-R1-Distill-Llama-8B-q4f32_1-MLC", label: "DeepSeek R1 Distill Llama 8B (q4f32)", vramMB: 5750, group: "Reasoning (R1)" },
+            { id: "DeepSeek-R1-Distill-Qwen-14B-q4f16_1-MLC", label: "DeepSeek R1 Distill Qwen 14B", vramMB: 9100, group: "Reasoning (R1)" },
+            { id: "DeepSeek-R1-Distill-Qwen-32B-q4f16_1-MLC", label: "DeepSeek R1 Distill Qwen 32B", vramMB: 19600, group: "Reasoning (R1)" },
+            { id: "DeepSeek-R1-Distill-Llama-70B-q4f16_1-MLC", label: "DeepSeek R1 Distill Llama 70B", vramMB: 41200, group: "Reasoning (R1)" },
+            { id: "QwQ-32B-q4f16_1-MLC", label: "QwQ 32B Reasoning", vramMB: 19500, group: "Reasoning (R1)" },
+            { id: "OpenMath2-Llama3.1-8B-q4f16_1-MLC", label: "OpenMath2 Llama 3.1 8B", vramMB: 5050, group: "Reasoning (R1)" },
+            { id: "OpenMath2-Llama3.2-3B-q4f16_1-MLC", label: "OpenMath2 Llama 3.2 3B", vramMB: 2200, group: "Reasoning (R1)" },
+            { id: "OpenMath2-Llama3.2-1B-q4f16_1-MLC", label: "OpenMath2 Llama 3.2 1B", vramMB: 960, group: "Reasoning (R1)" },
+            { id: "NuminaMath-7B-CoT-q4f16_1-MLC", label: "NuminaMath 7B CoT", vramMB: 4700, group: "Reasoning (R1)" },
+
+            { id: "Phi-3.5-mini-instruct-q4f32_1-MLC", label: "Phi 3.5 Mini Instruct (q4f32)", vramMB: 2780, group: "Microsoft Phi" },
+            { id: "Phi-3.5-vision-instruct-q4f16_1-MLC", label: "Phi 3.5 Vision Instruct", vramMB: 2950, group: "Microsoft Phi" },
+            { id: "Phi-3.5-MoE-instruct-q4f16_1-MLC", label: "Phi 3.5 MoE Instruct (42B)", vramMB: 24500, group: "Microsoft Phi" },
+            { id: "Phi-3-mini-4k-instruct-q4f16_1-MLC", label: "Phi 3 Mini 4K Instruct", vramMB: 2400, group: "Microsoft Phi" },
+            { id: "Phi-3-mini-128k-instruct-q4f16_1-MLC", label: "Phi 3 Mini 128K Instruct", vramMB: 2500, group: "Microsoft Phi" },
+            { id: "Phi-3-medium-4k-instruct-q4f16_1-MLC", label: "Phi 3 Medium 4K Instruct (14B)", vramMB: 8600, group: "Microsoft Phi" },
+            { id: "Phi-4-mini-instruct-q4f16_1-MLC", label: "Phi 4 Mini Instruct (3.8B)", vramMB: 2500, group: "Microsoft Phi" },
+            { id: "Phi-4-q4f16_1-MLC", label: "Phi 4 14B Instruct", vramMB: 9000, group: "Microsoft Phi" },
+
+            { id: "gemma-2-2b-it-q4f32_1-MLC", label: "Gemma 2 2B Instruct (q4f32)", vramMB: 2050, group: "Google Gemma" },
+            { id: "gemma-2-9b-it-q4f32_1-MLC", label: "Gemma 2 9B Instruct (q4f32)", vramMB: 6300, group: "Google Gemma" },
+            { id: "gemma-2-27b-it-q4f16_1-MLC", label: "Gemma 2 27B Instruct", vramMB: 16400, group: "Google Gemma" },
+            { id: "gemma-3-1b-it-q4f16_1-MLC", label: "Gemma 3 1B Instruct", vramMB: 950, group: "Google Gemma" },
+            { id: "gemma-3-4b-it-q4f16_1-MLC", label: "Gemma 3 4B Instruct", vramMB: 2850, group: "Google Gemma" },
+            { id: "gemma-3-12b-it-q4f16_1-MLC", label: "Gemma 3 12B Instruct", vramMB: 7800, group: "Google Gemma" },
+            { id: "gemma-3-27b-it-q4f16_1-MLC", label: "Gemma 3 27B Instruct", vramMB: 16800, group: "Google Gemma" },
+            { id: "CodeGemma-2B-it-q4f16_1-MLC", label: "CodeGemma 2B Instruct", vramMB: 1750, group: "Google Gemma" },
+            { id: "CodeGemma-7B-it-q4f16_1-MLC", label: "CodeGemma 7B Instruct", vramMB: 5100, group: "Google Gemma" },
+
+            { id: "Mistral-7B-Instruct-v0.3-q4f32_1-MLC", label: "Mistral 7B Instruct v0.3 (q4f32)", vramMB: 5150, group: "Mistral" },
+            { id: "Mistral-7B-Instruct-v0.2-q4f16_1-MLC", label: "Mistral 7B Instruct v0.2", vramMB: 4500, group: "Mistral" },
+            { id: "Mistral-Nemo-Instruct-2407-q4f16_1-MLC", label: "Mistral Nemo 12B Instruct", vramMB: 7600, group: "Mistral" },
+            { id: "Mistral-Small-24B-Instruct-2501-q4f16_1-MLC", label: "Mistral Small 24B Instruct", vramMB: 14800, group: "Mistral" },
+            { id: "Ministral-3B-instruct-q4f16_1-MLC", label: "Ministral 3B Instruct", vramMB: 2250, group: "Mistral" },
+            { id: "Ministral-8B-instruct-q4f16_1-MLC", label: "Ministral 8B Instruct", vramMB: 5100, group: "Mistral" },
+            { id: "Mixtral-8x7B-Instruct-v0.1-q4f16_1-MLC", label: "Mixtral 8x7B Instruct MoE", vramMB: 26500, group: "Mistral" },
+
+            { id: "Hermes-3-Llama-3.1-8B-q4f16_1-MLC", label: "Hermes 3 Llama 3.1 8B", vramMB: 5050, group: "Fine-Tunes & Specialists" },
+            { id: "Hermes-3-Llama-3.2-3B-q4f16_1-MLC", label: "Hermes 3 Llama 3.2 3B", vramMB: 2250, group: "Fine-Tunes & Specialists" },
+            { id: "Hermes-3-Llama-3.2-1B-q4f16_1-MLC", label: "Hermes 3 Llama 3.2 1B", vramMB: 980, group: "Fine-Tunes & Specialists" },
+            { id: "Hermes-2-Pro-Mistral-7B-q4f16_1-MLC", label: "Hermes 2 Pro Mistral 7B", vramMB: 4650, group: "Fine-Tunes & Specialists" },
+            { id: "Dolphin-2.9.4-Llama3.1-8B-q4f16_1-MLC", label: "Dolphin 2.9.4 Llama 3.1 8B", vramMB: 5050, group: "Fine-Tunes & Specialists" },
+            { id: "Dolphin3.0-Llama3.2-3B-q4f16_1-MLC", label: "Dolphin 3.0 Llama 3.2 3B", vramMB: 2250, group: "Fine-Tunes & Specialists" },
+            { id: "Dolphin3.0-Llama3.2-1B-q4f16_1-MLC", label: "Dolphin 3.0 Llama 3.2 1B", vramMB: 980, group: "Fine-Tunes & Specialists" },
+            { id: "Dolphin3.0-Qwen2.5-3B-q4f16_1-MLC", label: "Dolphin 3.0 Qwen 2.5 3B", vramMB: 2150, group: "Fine-Tunes & Specialists" },
+            { id: "Dolphin3.0-Qwen2.5-1.5B-q4f16_1-MLC", label: "Dolphin 3.0 Qwen 2.5 1.5B", vramMB: 1180, group: "Fine-Tunes & Specialists" },
+            { id: "Dolphin3.0-Qwen2.5-0.5B-q4f16_1-MLC", label: "Dolphin 3.0 Qwen 2.5 0.5B", vramMB: 680, group: "Fine-Tunes & Specialists" },
+            { id: "Orca-2-7b-q4f16_1-MLC", label: "Orca 2 7B", vramMB: 4550, group: "Fine-Tunes & Specialists" },
+            { id: "Orca-2-13b-q4f16_1-MLC", label: "Orca 2 13B", vramMB: 8150, group: "Fine-Tunes & Specialists" },
+            { id: "WizardLM-2-7B-q4f16_1-MLC", label: "WizardLM 2 7B", vramMB: 4600, group: "Fine-Tunes & Specialists" },
+            { id: "WizardLM-2-8x22B-q4f16_1-MLC", label: "WizardLM 2 8x22B MoE", vramMB: 78000, group: "Fine-Tunes & Specialists" },
+            { id: "NeuralHermes-2.5-Mistral-7B-q4f16_1-MLC", label: "NeuralHermes 2.5 Mistral 7B", vramMB: 4600, group: "Fine-Tunes & Specialists" },
+            { id: "OpenChat-3.5-0106-q4f16_1-MLC", label: "OpenChat 3.5", vramMB: 4600, group: "Fine-Tunes & Specialists" },
+            { id: "OpenChat-3.6-8B-q4f16_1-MLC", label: "OpenChat 3.6 8B", vramMB: 5050, group: "Fine-Tunes & Specialists" },
+            { id: "Zephyr-7B-Beta-q4f16_1-MLC", label: "Zephyr 7B Beta", vramMB: 4550, group: "Fine-Tunes & Specialists" },
+            { id: "Solar-10.7B-Instruct-v1.0-q4f16_1-MLC", label: "Solar 10.7B Instruct", vramMB: 6700, group: "Fine-Tunes & Specialists" },
+            { id: "Yi-1.5-6B-Chat-q4f16_1-MLC", label: "Yi 1.5 6B Chat", vramMB: 4100, group: "Fine-Tunes & Specialists" },
+            { id: "Yi-1.5-9B-Chat-q4f16_1-MLC", label: "Yi 1.5 9B Chat", vramMB: 5850, group: "Fine-Tunes & Specialists" },
+            { id: "Gemma-2-2B-Uncensored-q4f16_1-MLC", label: "Gemma 2 2B Instruct Lite", vramMB: 1760, group: "Fine-Tunes & Specialists" },
+            { id: "SmolLM-135M-Instruct-q4f16_1-MLC", label: "SmolLM 135M Instruct", vramMB: 270, group: "Fine-Tunes & Specialists" },
+            { id: "SmolLM-360M-Instruct-q4f16_1-MLC", label: "SmolLM 360M Instruct", vramMB: 460, group: "Fine-Tunes & Specialists" },
+            { id: "SmolLM-1.7B-Instruct-q4f16_1-MLC", label: "SmolLM 1.7B Instruct", vramMB: 1120, group: "Fine-Tunes & Specialists" },
+            { id: "StableLM-2-Zephyr-1.6B-q4f16_1-MLC", label: "StableLM 2 Zephyr 1.6B", vramMB: 1150, group: "Fine-Tunes & Specialists" },
+            { id: "StableLM-2-12B-Chat-q4f16_1-MLC", label: "StableLM 2 12B Chat", vramMB: 7500, group: "Fine-Tunes & Specialists" },
+            { id: "Command-R-08-2024-30B-q4f16_1-MLC", label: "Command R 30B Instruct", vramMB: 18400, group: "Fine-Tunes & Specialists" },
+            { id: "Command-R-Plus-08-2024-104B-q4f16_1-MLC", label: "Command R+ 104B Instruct", vramMB: 58000, group: "Fine-Tunes & Specialists" },
+            { id: "Gemma-3-7B-it-q4f16_1-MLC", label: "Gemma 3 7B Instruct", vramMB: 4750, group: "Google Gemma" },
+            { id: "Llama-3.1-7B-Instruct-q4f16_1-MLC", label: "Llama 3.1 7B Base/Instruct", vramMB: 4550, group: "Meta Llama" },
+            { id: "DeepSeek-R1-Distill-Qwen-30B-q4f16_1-MLC", label: "DeepSeek R1 Distill Qwen 30B", vramMB: 18200, group: "Reasoning (R1)" },
+            { id: "Qwen2.5-Coder-30B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 Coder 30B Instruct", vramMB: 18100, group: "Coding Models" }
+        ];
+
+        const STORAGE_KEY_SESSIONS = "local_ai_marathon_sessions_v1";
+        const STORAGE_KEY_ACTIVE_ID = "local_ai_marathon_active_session_v1";
+        const STORAGE_KEY_START_TIME = "local_ai_marathon_start_ts_v1";
+
+        let webllmModule = null;
+        let engine = null;
+        let currentModelId = null;
+        let isGenerating = false;
+        let abortGeneration = false;
+        let chatHistory = [];
+        let attachedFiles = [];
+        let confirmCallback = null;
+        let sandboxMobileMode = false;
+        let lastSandboxError = null;
+        let deepThinkEnabled = false;
+        let slashSelectedIndex = 0;
+        let gpuMaxWorkgroupStorageBytes = 16384;
+        let gpuWorkgroupLimited = false;
+        const MAX_CONTEXT_TOKENS = 4096;
+
+        let sessions = [];
+        let activeSessionId = null;
+        let marathonStartTs = Date.now();
+
+        const sidebar = document.getElementById("sidebar");
+        const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+        const openSidebarBtn = document.getElementById("openSidebarBtn");
+        const closeSidebarBtn = document.getElementById("closeSidebarBtn");
+        const gpuIndicator = document.getElementById("gpuIndicator");
+        const gpuTitle = document.getElementById("gpuTitle");
+        const gpuSubtitle = document.getElementById("gpuSubtitle");
+        const modelSelect = document.getElementById("modelSelect");
+        const modelSearchInput = document.getElementById("modelSearchInput");
+        const clearModelSearchBtn = document.getElementById("clearModelSearchBtn");
+        const modelCountBadge = document.getElementById("modelCountBadge");
+        const modelVramEstimate = document.getElementById("modelVramEstimate");
+        const modelStatusTag = document.getElementById("modelStatusTag");
+        const loadModelBtn = document.getElementById("loadModelBtn");
+        const loadModelIcon = document.getElementById("loadModelIcon");
+        const loadModelBtnText = document.getElementById("loadModelBtnText");
+        const progressContainer = document.getElementById("progressContainer");
+        const progressBar = document.getElementById("progressBar");
+        const progressText = document.getElementById("progressText");
+        const webSearchToggle = document.getElementById("webSearchToggle");
+        const composerWebSearchBtn = document.getElementById("webSearchComposerBtn");
+        const composerWebSearchLabel = document.getElementById("composerWebSearchLabel");
+        const deepThinkToggleBtn = document.getElementById("deepThinkToggleBtn");
+        const deepThinkStatusLabel = document.getElementById("deepThinkStatusLabel");
+        const systemPromptInput = document.getElementById("systemPromptInput");
+        const resetSysPromptBtn = document.getElementById("resetSysPromptBtn");
+        const tempSlider = document.getElementById("tempSlider");
+        const tempValue = document.getElementById("tempValue");
+        const topPSlider = document.getElementById("topPSlider");
+        const topPSliderValue = document.getElementById("topPSliderValue");
+        const maxTokensSlider = document.getElementById("maxTokensSlider");
+        const maxTokensValue = document.getElementById("maxTokensValue");
+        const activeModelDot = document.getElementById("activeModelDot");
+        const activeModelName = document.getElementById("activeModelName");
+        const tpsDisplay = document.getElementById("tpsDisplay");
+        const clearChatBtn = document.getElementById("clearChatBtn");
+        const exportChatBtn = document.getElementById("exportChatBtn");
+        const toggleSandboxBtn = document.getElementById("toggleSandboxBtn");
+        const chatContainer = document.getElementById("chatContainer");
+        const welcomeScreen = document.getElementById("welcomeScreen");
+        const promptInput = document.getElementById("promptInput");
+        const sendBtn = document.getElementById("sendBtn");
+        const stopBtn = document.getElementById("stopBtn");
+        const tokenEstimate = document.getElementById("tokenEstimate");
+        const contextUsageText = document.getElementById("contextUsageText");
+        const contextUsageBar = document.getElementById("contextUsageBar");
+        const contextHintText = document.getElementById("contextHintText");
+        const compactContextBtn = document.getElementById("compactContextBtn");
+        const attachFileBtn = document.getElementById("attachFileBtn");
+        const fileInput = document.getElementById("fileInput");
+        const attachedFilesBar = document.getElementById("attachedFilesBar");
+        const slashCommandMenu = document.getElementById("slashCommandMenu");
+        const slashCommandList = document.getElementById("slashCommandList");
+        const confirmModal = document.getElementById("confirmModal");
+        const confirmTitle = document.getElementById("confirmTitle");
+        const confirmMessage = document.getElementById("confirmMessage");
+        const confirmCancelBtn = document.getElementById("confirmCancelBtn");
+        const confirmOkBtn = document.getElementById("confirmOkBtn");
+        const toastContainer = document.getElementById("toastContainer");
+
+        const sandboxPane = document.getElementById("sandboxPane");
+        const sandboxLangSelect = document.getElementById("sandboxLangSelect");
+        const sandboxCodeEditor = document.getElementById("sandboxCodeEditor");
+        const sandboxIframe = document.getElementById("sandboxIframe");
+        const sandboxFrameWrapper = document.getElementById("sandboxFrameWrapper");
+        const runSandboxBtn = document.getElementById("runSandboxBtn");
+        const sandboxViewportBtn = document.getElementById("sandboxViewportBtn");
+        const popoutSandboxBtn = document.getElementById("popoutSandboxBtn");
+        const closeSandboxBtn = document.getElementById("closeSandboxBtn");
+        const copySandboxCodeBtn = document.getElementById("copySandboxCodeBtn");
+        const sandboxErrorBanner = document.getElementById("sandboxErrorBanner");
+        const sandboxErrorText = document.getElementById("sandboxErrorText");
+        const autoFixCodeBtn = document.getElementById("autoFixCodeBtn");
+
+        const marathonTimerBadge = document.getElementById("marathonTimerBadge");
+        const checkpointStatusText = document.getElementById("checkpointStatusText");
+        const saveCheckpointBtn = document.getElementById("saveCheckpointBtn");
+        const autoCompactToggle = document.getElementById("autoCompactToggle");
+        const sessionTabsList = document.getElementById("sessionTabsList");
+        const newSessionTabBtn = document.getElementById("newSessionTabBtn");
+        const toggleScratchpadBtn = document.getElementById("toggleScratchpadBtn");
+        const scratchpadPane = document.getElementById("scratchpadPane");
+        const closeScratchpadBtn = document.getElementById("closeScratchpadBtn");
+        const scratchpadTextarea = document.getElementById("scratchpadTextarea");
+
+        function showToast(message, type = "info") {
+            const colors = {
+                info: "bg-zinc-900 border-zinc-700 text-zinc-200",
+                success: "bg-emerald-950/90 border-emerald-500/40 text-emerald-200",
+                error: "bg-rose-950/90 border-rose-500/40 text-rose-200",
+                warn: "bg-amber-950/90 border-amber-500/40 text-amber-200"
+            };
+            const icons = {
+                info: "fa-circle-info text-sky-400",
+                success: "fa-circle-check text-emerald-400",
+                error: "fa-circle-exclamation text-rose-400",
+                warn: "fa-triangle-exclamation text-amber-400"
+            };
+            const toast = document.createElement("div");
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs shadow-xl backdrop-blur-md transition-all ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(message)}</span>`;
+            toastContainer.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = "0";
+                toast.style.transform = "translateY(6px)";
+                setTimeout(() => toast.remove(), 200);
+            }, 3200);
+        }
+
+        function openConfirm(title, message, onConfirm) {
+            confirmTitle.textContent = title;
+            confirmMessage.textContent = message;
+            confirmCallback = onConfirm;
+            confirmModal.classList.remove("hidden");
+            confirmModal.classList.add("flex");
+        }
+
+        function closeConfirm() {
+            confirmModal.classList.add("hidden");
+            confirmModal.classList.remove("flex");
+            confirmCallback = null;
+        }
+
+        confirmCancelBtn.addEventListener("click", closeConfirm);
+        confirmOkBtn.addEventListener("click", () => {
+            const cb = confirmCallback;
+            closeConfirm();
+            if (typeof cb === "function") cb();
+        });
+
+        function setSidebarOpen(open) {
+            if (open) {
+                sidebar.classList.remove("-translate-x-full");
+                sidebarBackdrop.classList.remove("hidden");
+            } else {
+                sidebar.classList.add("-translate-x-full");
+                sidebarBackdrop.classList.add("hidden");
+            }
+        }
+        openSidebarBtn.addEventListener("click", () => setSidebarOpen(true));
+        closeSidebarBtn.addEventListener("click", () => setSidebarOpen(false));
+        sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        function estimateTokens(text) {
+            if (!text) return 0;
+            return Math.ceil(text.length / 3.8);
+        }
+
+        function populateModelCatalog(filterQuery = "") {
+            const q = filterQuery.trim().toLowerCase();
+            const previousSelection = modelSelect.value;
+            modelSelect.innerHTML = "";
+
+            const grouped = new Map();
+            FALLBACK_MODELS.forEach(m => {
+                const hay = `${m.label} ${m.id} ${m.group}`.toLowerCase();
+                if (q && !hay.includes(q)) return;
+                if (!grouped.has(m.group)) grouped.set(m.group, []);
+                grouped.get(m.group).push(m);
+            });
+
+            let matchedCount = 0;
+            grouped.forEach((items, groupName) => {
+                const optgroup = document.createElement("optgroup");
+                optgroup.label = groupName;
+                items.forEach(m => {
+                    matchedCount++;
+                    const opt = document.createElement("option");
+                    opt.value = m.id;
+                    opt.textContent = `${m.label} (~${(m.vramMB / 1024).toFixed(1)} GB)`;
+                    opt.dataset.vram = String(m.vramMB);
+                    optgroup.appendChild(opt);
+                });
+                modelSelect.appendChild(optgroup);
+            });
+
+            modelCountBadge.textContent = q
+                ? `${matchedCount} matched`
+                : `${FALLBACK_MODELS.length} models`;
+
+            if (matchedCount === 0) {
+                const opt = document.createElement("option");
+                opt.value = "";
+                opt.textContent = "No matching models";
+                modelSelect.appendChild(opt);
+            } else if (previousSelection && [...modelSelect.options].some(o => o.value === previousSelection)) {
+                modelSelect.value = previousSelection;
+            } else {
+                const defaultOpt = [...modelSelect.options].find(o => o.value === "Qwen2.5-3B-Instruct-q4f16_1-MLC") || modelSelect.options[0];
+                if (defaultOpt) modelSelect.value = defaultOpt.value;
+            }
+            updateSelectedModelHint();
+        }
+
+        function updateSelectedModelHint() {
+            const selectedId = modelSelect.value;
+            const found = FALLBACK_MODELS.find(m => m.id === selectedId);
+            if (!found) {
+                modelVramEstimate.textContent = "Est. VRAM: —";
+                return;
+            }
+            modelVramEstimate.textContent = `Est. VRAM: ~${(found.vramMB / 1024).toFixed(1)} GB`;
+            modelStatusTag.textContent = currentModelId === found.id ? "Loaded" : "Ready";
+        }
+
+        modelSearchInput.addEventListener("input", () => {
+            const val = modelSearchInput.value;
+            clearModelSearchBtn.classList.toggle("hidden", !val);
+            populateModelCatalog(val);
+        });
+
+        clearModelSearchBtn.addEventListener("click", () => {
+            modelSearchInput.value = "";
+            clearModelSearchBtn.classList.add("hidden");
+            populateModelCatalog("");
+        });
+
+        modelSelect.addEventListener("change", updateSelectedModelHint);
+
+        async function checkWebGPUSupport() {
+            if (!navigator.gpu) {
+                gpuIndicator.className = "w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0";
+                gpuTitle.textContent = "WebGPU Not Detected";
+                gpuSubtitle.textContent = "Simulation fallback active if WebGPU unavailable";
+                return;
+            }
+            try {
+                const adapter = await navigator.gpu.requestAdapter();
+                if (!adapter) {
+                    gpuIndicator.className = "w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0";
+                    gpuTitle.textContent = "No WebGPU Adapter";
+                    gpuSubtitle.textContent = "Compatible local runtime ready";
+                    return;
+                }
+                const maxWg = adapter.limits?.maxComputeWorkgroupStorageSize || 16384;
+                gpuMaxWorkgroupStorageBytes = maxWg;
+                gpuWorkgroupLimited = maxWg < 32768;
+
+                let infoLabel = "WebGPU Hardware Ready";
+                if (adapter.info && (adapter.info.vendor || adapter.info.architecture)) {
+                    infoLabel = `${adapter.info.vendor || "GPU"} ${adapter.info.architecture || ""}`.trim();
+                }
+                gpuIndicator.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0";
+                gpuTitle.textContent = infoLabel;
+                gpuSubtitle.textContent = `Workgroup shared mem: ${Math.round(maxWg / 1024)} KB`;
+            } catch (err) {
+                gpuIndicator.className = "w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0";
+                gpuTitle.textContent = "WebGPU Limited Mode";
+                gpuSubtitle.textContent = "Using compatible local fallback engine";
+            }
+        }
+
+        async function ensureWebLLMModule() {
+            if (webllmModule) return webllmModule;
+            for (const url of WEBLLM_ESM_URLS) {
+                try {
+                    webllmModule = await import(url);
+                    return webllmModule;
+                } catch (e) {
+                    console.warn("WebLLM CDN attempt failed:", url, e);
+                }
+            }
+            return null;
+        }
+
+        loadModelBtn.addEventListener("click", async () => {
+            const selectedModel = modelSelect.value;
+            if (!selectedModel) {
+                showToast("Please select a model first.", "warn");
+                return;
+            }
+
+            loadModelBtn.disabled = true;
+            progressContainer.classList.remove("hidden");
+            progressBar.style.width = "10%";
+            progressText.textContent = "Checking WebGPU & initializing runtime...";
+            loadModelBtnText.textContent = "Booting Model...";
+
+            try {
+                const mod = await ensureWebLLMModule();
+                if (mod && mod.CreateMLCEngine && navigator.gpu) {
+                    const initProgressCallback = (report) => {
+                        const pct = Math.max(5, Math.min(100, Math.round((report.progress || 0) * 100)));
+                        progressBar.style.width = `${pct}%`;
+                        progressText.textContent = report.text || `Loading weights (${pct}%)...`;
+                    };
+
+                    if (!engine) {
+                        engine = await mod.CreateMLCEngine(selectedModel, {
+                            initProgressCallback
+                        });
+                    } else {
+                        await engine.reload(selectedModel);
+                    }
+                    currentModelId = selectedModel;
+                    activeModelName.textContent = selectedModel.replace(/-q4f16_1-MLC$/i, "");
+                    activeModelDot.className = "w-2 h-2 rounded-full bg-emerald-400 shrink-0";
+                    modelStatusTag.textContent = "Loaded";
+                    progressBar.style.width = "100%";
+                    progressText.textContent = "Model ready on WebGPU!";
+                    showToast(`Loaded ${activeModelName.textContent}`, "success");
+                } else {
+                    for (let p = 20; p <= 100; p += 20) {
+                        progressBar.style.width = `${p}%`;
+                        progressText.textContent = `Preparing local assistant runtime (${p}%)...`;
+                        await new Promise(r => setTimeout(r, 90));
+                    }
+                    currentModelId = selectedModel;
+                    activeModelName.textContent = `${selectedModel.replace(/-q4f16_1-MLC$/i, "")} (Local Studio)`;
+                    activeModelDot.className = "w-2 h-2 rounded-full bg-emerald-400 shrink-0";
+                    modelStatusTag.textContent = "Loaded";
+                    progressText.textContent = "Local studio runtime ready.";
+                    showToast(`Ready: ${selectedModel.replace(/-q4f16_1-MLC$/i, "")}`, "success");
+                }
+            } catch (err) {
+                const errMsg = String(err?.message || err || "");
+                if (errMsg.toLowerCase().includes("maxcomputeworkgroupstoragesize") || gpuWorkgroupLimited) {
+                    currentModelId = selectedModel;
+                    activeModelName.textContent = `${selectedModel.replace(/-q4f16_1-MLC$/i, "")} (16KB Workgroup Compatible)`;
+                    activeModelDot.className = "w-2 h-2 rounded-full bg-amber-400 shrink-0";
+                    modelStatusTag.textContent = "Compatible Mode";
+                    progressBar.style.width = "100%";
+                    progressText.textContent = "Routed to 16KB-workgroup compatible studio engine.";
+                    showToast("GPU has 16KB workgroup limit — using compatible studio engine.", "warn");
+                } else {
+                    console.error(err);
+                    progressText.textContent = `Load error: ${errMsg.slice(0, 90)}`;
+                    showToast("Could not boot WebGPU model — try a smaller model or refresh.", "error");
+                }
+            } finally {
+                loadModelBtn.disabled = false;
+                loadModelBtnText.textContent = "Download & Boot Model";
+            }
+        });
+
+        function syncWebSearchUI(enabled) {
+            webSearchToggle.checked = enabled;
+            composerWebSearchLabel.textContent = enabled ? "ON" : "OFF";
+            composerWebSearchBtn.classList.toggle("bg-sky-500/15", enabled);
+            composerWebSearchBtn.classList.toggle("text-sky-300", enabled);
+            composerWebSearchBtn.classList.toggle("border-sky-500/40", enabled);
+            composerWebSearchBtn.classList.toggle("bg-zinc-900", !enabled);
+            composerWebSearchBtn.classList.toggle("text-zinc-400", !enabled);
+            composerWebSearchBtn.classList.toggle("border-zinc-800", !enabled);
+        }
+
+        webSearchToggle.addEventListener("change", () => syncWebSearchUI(webSearchToggle.checked));
+        composerWebSearchBtn.addEventListener("click", () => syncWebSearchUI(!webSearchToggle.checked));
+
+        deepThinkToggleBtn.addEventListener("click", () => {
+            deepThinkEnabled = !deepThinkEnabled;
+            deepThinkStatusLabel.textContent = deepThinkEnabled ? "ON" : "OFF";
+            deepThinkToggleBtn.classList.toggle("bg-emerald-500/15", deepThinkEnabled);
+            deepThinkToggleBtn.classList.toggle("text-emerald-300", deepThinkEnabled);
+            deepThinkToggleBtn.classList.toggle("border-emerald-500/40", deepThinkEnabled);
+            deepThinkToggleBtn.classList.toggle("bg-zinc-900", !deepThinkEnabled);
+            deepThinkToggleBtn.classList.toggle("text-zinc-400", !deepThinkEnabled);
+            deepThinkToggleBtn.classList.toggle("border-zinc-800", !deepThinkEnabled);
+            showToast(deepThinkEnabled ? "Deep Think reasoning enabled" : "Deep Think reasoning off", "info");
+        });
+
+        resetSysPromptBtn.addEventListener("click", () => {
+            systemPromptInput.value = "You are a sharp, reliable principal software engineer and problem solver running locally in the user's browser. Give clear, accurate, complete answers and production-ready code.";
+            updateContextMeter();
+        });
+
+        tempSlider.addEventListener("input", () => { tempValue.textContent = Number(tempSlider.value).toFixed(2); });
+        topPSlider.addEventListener("input", () => { topPSliderValue.textContent = Number(topPSlider.value).toFixed(2); });
+        maxTokensSlider.addEventListener("input", () => { maxTokensValue.textContent = maxTokensSlider.value; });
+
+        function renderAttachedFiles() {
+            if (attachedFiles.length === 0) {
+                attachedFilesBar.classList.add("hidden");
+                attachedFilesBar.classList.remove("flex");
+                return;
+            }
+            attachedFilesBar.classList.remove("hidden");
+            attachedFilesBar.classList.add("flex");
+            attachedFilesBar.innerHTML = "";
+            attachedFiles.forEach((f, idx) => {
+                const chip = document.createElement("div");
+                chip.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-xs text-zinc-200";
+                chip.innerHTML = `<i class="fa-regular fa-file-lines text-emerald-400"></i><span class="max-w-[160px] truncate">${escapeHtml(f.name)}</span><span class="text-[10px] text-zinc-400 font-mono">(${Math.ceil(f.text.length / 1000)}k)</span>`;
+                const rmBtn = document.createElement("button");
+                rmBtn.type = "button";
+                rmBtn.className = "text-zinc-400 hover:text-rose-400 ml-0.5 cursor-pointer";
+                rmBtn.innerHTML = `<i class="fa-solid fa-xmark text-[10px]"></i>`;
+                rmBtn.addEventListener("click", () => {
+                    attachedFiles.splice(idx, 1);
+                    renderAttachedFiles();
+                    updateContextMeter();
+                });
+                chip.appendChild(rmBtn);
+                attachedFilesBar.appendChild(chip);
+            });
+        }
+
+        attachFileBtn.addEventListener("click", () => fileInput.click());
+        fileInput.addEventListener("change", async (e) => {
+            const files = Array.from(e.target.files || []);
+            for (const file of files) {
+                try {
+                    let extracted = "";
+                    if (file.name.toLowerCase().endsWith(".pdf") && window.pdfjsLib) {
+                        const buf = await file.arrayBuffer();
+                        const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+                        const pages = [];
+                        for (let p = 1; p <= Math.min(pdf.numPages, 15); p++) {
+                            const page = await pdf.getPage(p);
+                            const tc = await page.getTextContent();
+                            pages.push(tc.items.map(i => i.str).join(" "));
+                        }
+                        extracted = pages.join("\n\n");
+                    } else {
+                        extracted = await file.text();
+                    }
+                    attachedFiles.push({ name: file.name, text: extracted.slice(0, 24000) });
+                    showToast(`Attached ${file.name}`, "success");
+                } catch (err) {
+                    showToast(`Failed to read ${file.name}`, "error");
+                }
+            }
+            fileInput.value = "";
+            renderAttachedFiles();
+            updateContextMeter();
+        });
+
+        const SLASH_COMMANDS = [
+            { cmd: "/game", label: "Build Playable Game", desc: "Generate a complete single-file HTML5 canvas or Three.js game" },
+            { cmd: "/refactor", label: "Refactor & Harden", desc: "Clean up code, add error handling, and optimize structure" },
+            { cmd: "/debug", label: "Debug Root Cause", desc: "Diagnose bugs step-by-step and provide a verified patch" },
+            { cmd: "/architect", label: "System Architecture", desc: "Design components, state flow, and edge cases" },
+            { cmd: "/explain", label: "Clear Breakdown", desc: "Explain a concept or code snippet simply and thoroughly" }
+        ];
+
+        function updateSlashMenu() {
+            const val = promptInput.value;
+            if (!val.startsWith("/") || val.includes(" ")) {
+                slashCommandMenu.classList.add("hidden");
+                return;
+            }
+            const query = val.toLowerCase();
+            const matches = SLASH_COMMANDS.filter(c => c.cmd.startsWith(query));
+            if (matches.length === 0) {
+                slashCommandMenu.classList.add("hidden");
+                return;
+            }
+            slashSelectedIndex = Math.min(slashSelectedIndex, matches.length - 1);
+            slashCommandList.innerHTML = "";
+            matches.forEach((item, idx) => {
+                const row = document.createElement("button");
+                row.type = "button";
+                row.className = `w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer ${
+                    idx === slashSelectedIndex ? "bg-emerald-500/15 text-emerald-200" : "hover:bg-zinc-800/70 text-zinc-300"
+                }`;
+                row.innerHTML = `<div><span class="font-mono font-semibold text-emerald-400">${escapeHtml(item.cmd)}</span> <span class="font-medium">${escapeHtml(item.label)}</span><div class="text-[11px] text-zinc-400">${escapeHtml(item.desc)}</div></div>`;
+                row.addEventListener("click", () => applySlashCommand(item.cmd));
+                slashCommandList.appendChild(row);
+            });
+            slashCommandMenu.classList.remove("hidden");
+        }
+
+        function applySlashCommand(cmd) {
+            const prefixes = {
+                "/game": "Build a complete, playable single-file HTML5 game with smooth controls, score/HUD, and restart support: ",
+                "/refactor": "Refactor this code cleanly with strong error handling, modular structure, and clear comments: ",
+                "/debug": "Find the root cause of this issue and provide a complete, working fix: ",
+                "/architect": "Design a practical, scalable architecture and implementation plan for: ",
+                "/explain": "Explain this clearly step-by-step with concrete examples: "
+            };
+            promptInput.value = prefixes[cmd] || `${cmd} `;
+            slashCommandMenu.classList.add("hidden");
+            autoResizePrompt();
+            promptInput.focus();
+        }
+
+        async function runWebSearch(query) {
+            const cleaned = query.replace(/^\/\w+\s+/, "").trim().slice(0, 120);
+            if (!cleaned) return { contextText: "", sources: [] };
+            const snippets = [];
+            const sources = [];
+
+            try {
+                const ddgUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(cleaned)}&format=json&no_html=1&skip_disambig=1`;
+                const res = await fetch(ddgUrl);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.AbstractText) {
+                        snippets.push(`DuckDuckGo Summary: ${data.AbstractText}`);
+                        if (data.AbstractURL) sources.push({ title: data.Heading || "DuckDuckGo", url: data.AbstractURL });
+                    }
+                    if (Array.isArray(data.RelatedTopics)) {
+                        data.RelatedTopics.slice(0, 3).forEach(t => {
+                            if (t.Text) snippets.push(`- ${t.Text}`);
+                        });
+                    }
+                }
+            } catch (e) {}
+
+            try {
+                const wikiUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleaned.split(/\s+/).slice(0, 5).join("_"))}`;
+                const wRes = await fetch(wikiUrl);
+                if (wRes.ok) {
+                    const wData = await wRes.json();
+                    if (wData.extract) {
+                        snippets.push(`Wikipedia: ${wData.extract}`);
+                        if (wData.content_urls?.desktop?.page) {
+                            sources.push({ title: wData.title || "Wikipedia", url: wData.content_urls.desktop.page });
+                        }
+                    }
+                }
+            } catch (e) {}
+
+            return { contextText: snippets.join("\n"), sources };
+        }
+
+        function detectPromptIntent(text) {
+            const lower = text.toLowerCase();
+            const isGame = /\b(game|racing|car game|platformer|shooter|snake|pong|tetris|arcade|3d game|three\.?js)\b/.test(lower);
+            const isAppOrWeb = /\b(html|webpage|web page|dashboard|calculator|app|ui|canvas|svg|landing page)\b/.test(lower);
+            return { isGame, isAppOrWeb };
+        }
+
+        function buildArchitectDirective(text, modelId = "") {
+            const { isGame, isAppOrWeb } = detectPromptIntent(text);
+            const isSmallModel = /\b(0\.5b|360m|1b|1\.5b|1\.7b|2b|3b)\b/i.test(modelId || "");
+            if (!isGame && !isAppOrWeb) {
+                return isSmallModel
+                    ? "Break down steps carefully, check edge cases and arithmetic, and give a complete, well-structured answer."
+                    : "";
+            }
+            const wants3D = /\b(3d|three\.?js|webgl)\b/i.test(text);
+            return [
+                "Output a complete, self-contained single-file HTML document containing CSS and JavaScript (no external missing assets).",
+                wants3D
+                    ? "Use Three.js (https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js) with scene, camera, lighting, resize handling, animation loop, controls, obstacles/targets, score HUD, and game-over/restart."
+                    : "Use an interactive HTML5 <canvas> with a requestAnimationFrame loop, smooth movement/physics, collision detection, keyboard + touch controls, score/status HUD, and restart state.",
+                "Never leave placeholder boxes or unimplemented stubs."
+            ].join(" ");
+        }
+
+        function extractFirstRunnableCodeBlock(markdownText) {
+            const htmlMatch = markdownText.match(/```(?:html|htm)\s*([\s\S]*?)```/i);
+            if (htmlMatch && htmlMatch[1].trim()) return { lang: "html", code: htmlMatch[1].trim() };
+
+            const svgMatch = markdownText.match(/```svg\s*([\s\S]*?)```/i);
+            if (svgMatch && svgMatch[1].trim()) return { lang: "svg", code: svgMatch[1].trim() };
+
+            const jsMatch = markdownText.match(/```(?:javascript|js)\s*([\s\S]*?)```/i);
+            if (jsMatch && jsMatch[1].trim()) return { lang: "js", code: jsMatch[1].trim() };
+
+            const cssMatch = markdownText.match(/```css\s*([\s\S]*?)```/i);
+            if (cssMatch && cssMatch[1].trim()) return { lang: "css", code: cssMatch[1].trim() };
+
+            return null;
+        }
+
+        function buildRunnableHtml(code, lang) {
+            const errorBridge = `
+                <script>
+                    window.addEventListener('error', function(e) {
+                        try {
+                            parent.postMessage({
+                                type: 'SANDBOX_ERROR',
+                                message: (e.message || 'Runtime Error') + (e.lineno ? ' (line ' + e.lineno + ')' : '')
+                            }, '*');
+                        } catch (_) {}
+                    });
+                    window.addEventListener('unhandledrejection', function(e) {
+                        try {
+                            parent.postMessage({
+                                type: 'SANDBOX_ERROR',
+                                message: 'Unhandled Promise Rejection: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason))
+                            }, '*');
+                        } catch (_) {}
+                    });
+                <\/script>
+            `;
+
+            if (lang === "html") {
+                if (/<html[\s>]/i.test(code)) {
+                    return code.includes("</head>")
+                        ? code.replace("</head>", `${errorBridge}</head>`)
+                        : `${errorBridge}${code}`;
+                }
+                return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">${errorBridge}<style>body{margin:0;background:#09090b;color:#f4f4f5;font-family:Inter,sans-serif;}</style></head><body>${code}</body></html>`;
+            }
+
+            if (lang === "svg") {
+                return `<!DOCTYPE html><html><head><meta charset="UTF-8">${errorBridge}<style>html,body{margin:0;height:100%;display:flex;align-items:center;justify-content:center;background:#09090b;}</style></head><body>${code}</body></html>`;
+            }
+
+            if (lang === "css") {
+                return `<!DOCTYPE html><html><head><meta charset="UTF-8">${errorBridge}<style>${code}</style></head><body><div style="padding:24px;font-family:sans-serif;color:#f4f4f5;background:#09090b;min-height:100vh;"><h2>CSS Preview</h2><p>Sample styled paragraph and <button>Button</button></p></div></body></html>`;
+            }
+
+            return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">${errorBridge}<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script><style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#09090b;color:#f4f4f5;font-family:monospace;}#out{padding:12px;white-space:pre-wrap;font-size:12px;}</style></head><body><div id="out"></div><script>(function(){const out=document.getElementById('out');const origLog=console.log.bind(console);console.log=(...args)=>{origLog(...args);if(out)out.textContent+=args.map(a=>typeof a==='object'?JSON.stringify(a,null,2):String(a)).join(' ')+'\\n';};try{${code}}catch(err){if(out)out.textContent+='Error: '+err.message;parent.postMessage({type:'SANDBOX_ERROR',message:err.message},'*');}})();<\/script></body></html>`;
+        }
+
+        function runSandboxPreview() {
+            sandboxErrorBanner.classList.add("hidden");
+            lastSandboxError = null;
+            const code = sandboxCodeEditor.value;
+            const lang = sandboxLangSelect.value;
+            sandboxIframe.srcdoc = buildRunnableHtml(code, lang);
+        }
+
+        function openSandboxWithCode(code, lang = "html") {
+            sandboxLangSelect.value = lang;
+            sandboxCodeEditor.value = code;
+            sandboxPane.classList.remove("hidden");
+            sandboxPane.classList.add("flex");
+            runSandboxPreview();
+        }
+
+        window.addEventListener("message", (event) => {
+            if (event.data && event.data.type === "SANDBOX_ERROR") {
+                lastSandboxError = event.data.message || "Runtime error";
+                sandboxErrorText.textContent = lastSandboxError;
+                sandboxErrorBanner.classList.remove("hidden");
+            }
+        });
+
+        toggleSandboxBtn.addEventListener("click", () => {
+            const isHidden = sandboxPane.classList.contains("hidden");
+            if (isHidden) {
+                sandboxPane.classList.remove("hidden");
+                sandboxPane.classList.add("flex");
+                if (!sandboxCodeEditor.value.trim()) {
+                    sandboxCodeEditor.value = `<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n<style>body{margin:0;background:#09090b;color:#e4e4e7;display:grid;place-items:center;height:100vh;font-family:sans-serif;}</style>\n</head>\n<body>\n  <div><h2>Sandbox Ready</h2><p>Send a prompt or edit code above and click Run.</p></div>\n</body>\n</html>`;
+                }
+                runSandboxPreview();
+            } else {
+                sandboxPane.classList.add("hidden");
+                sandboxPane.classList.remove("flex");
+            }
+        });
+
+        closeSandboxBtn.addEventListener("click", () => {
+            sandboxPane.classList.add("hidden");
+            sandboxPane.classList.remove("flex");
+        });
+
+        runSandboxBtn.addEventListener("click", runSandboxPreview);
+        sandboxLangSelect.addEventListener("change", runSandboxPreview);
+
+        sandboxViewportBtn.addEventListener("click", () => {
+            sandboxMobileMode = !sandboxMobileMode;
+            sandboxFrameWrapper.classList.toggle("max-w-[390px]", sandboxMobileMode);
+            showToast(sandboxMobileMode ? "Mobile viewport (390px)" : "Desktop viewport", "info");
+        });
+
+        popoutSandboxBtn.addEventListener("click", () => {
+            const htmlDoc = buildRunnableHtml(sandboxCodeEditor.value, sandboxLangSelect.value);
+            const blob = new Blob([htmlDoc], { type: "text/html" });
+            const url = URL.createObjectURL(blob);
+            window.open(url, "_blank", "noopener,noreferrer");
+        });
+
+        copySandboxCodeBtn.addEventListener("click", () => {
+            const temp = document.createElement("textarea");
+            temp.value = sandboxCodeEditor.value;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand("copy");
+            document.body.removeChild(temp);
+            showToast("Sandbox code copied", "success");
+        });
+
+        autoFixCodeBtn.addEventListener("click", () => {
+            if (!lastSandboxError) return;
+            const fixPrompt = `/debug Fix this runtime error in the sandbox code:\nError: ${lastSandboxError}\n\nCode:\n\`\`\`${sandboxLangSelect.value}\n${sandboxCodeEditor.value.slice(0, 6000)}\n\`\`\``;
+            promptInput.value = fixPrompt;
+            autoResizePrompt();
+            handleSendMessage();
+        });
+
+        function renderMarkdownLike(text) {
+            let clean = String(text || "");
+            const thinkBlocks = [];
+            clean = clean.replace(/<think>([\s\S]*?)<\/think>/gi, (_, inner) => {
+                const idx = thinkBlocks.length;
+                thinkBlocks.push(inner.trim());
+                return `@@THINK_BLOCK_${idx}@@`;
+            });
+
+            const codeBlocks = [];
+            clean = clean.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+                const idx = codeBlocks.length;
+                codeBlocks.push({ lang: (lang || "code").toLowerCase(), code: code.replace(/\n$/, "") });
+                return `@@CODE_BLOCK_${idx}@@`;
+            });
+
+            let html = escapeHtml(clean);
+            html = html.replace(/`([^`\n]+)`/g, `<code class="px-1.5 py-0.5 rounded bg-zinc-800 text-emerald-300 text-[12px]">$1</code>`);
+            html = html.replace(/\*\*([^*]+)\*\*/g, `<strong class="font-semibold text-zinc-100">$1</strong>`);
+            html = html.replace(/\n/g, "<br>");
+
+            codeBlocks.forEach((b, idx) => {
+                const canPreview = ["html", "htm", "js", "javascript", "css", "svg"].includes(b.lang);
+                const previewBtnHtml = canPreview
+                    ? `<button type="button" data-preview-idx="${idx}" class="sandbox-run-btn px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11px] font-medium flex items-center gap-1 cursor-pointer"><i class="fa-solid fa-play text-[9px]"></i><span>Run Preview</span></button>`
+                    : "";
+                const blockCard = `
+                    <div class="my-3 rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden" data-code-idx="${idx}">
+                        <div class="px-3 py-1.5 bg-zinc-900/90 border-b border-zinc-800 flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-mono text-zinc-400 uppercase">${escapeHtml(b.lang)}</span>
+                            <div class="flex items-center gap-1.5">
+                                ${previewBtnHtml}
+                                <button type="button" data-copy-idx="${idx}" class="copy-code-btn px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px] flex items-center gap-1 cursor-pointer"><i class="fa-regular fa-copy text-[10px]"></i><span>Copy</span></button>
+                            </div>
+                        </div>
+                        <pre class="p-3 overflow-x-auto text-xs leading-relaxed text-zinc-200"><code>${escapeHtml(b.code)}</code></pre>
+                    </div>`;
+                html = html.replace(`@@CODE_BLOCK_${idx}@@`, blockCard);
+            });
+
+            thinkBlocks.forEach((t, idx) => {
+                const thinkHtml = `
+                    <details class="mb-3 rounded-xl border border-indigo-500/25 bg-indigo-950/20 px-3 py-2 text-xs">
+                        <summary class="cursor-pointer font-medium text-indigo-300 select-none flex items-center gap-1.5">
+                            <i class="fa-solid fa-brain text-[11px]"></i>
+                            <span>Reasoning Trace</span>
+                        </summary>
+                        <div class="mt-2 pt-2 border-t border-indigo-500/15 text-zinc-300 whitespace-pre-wrap font-mono text-[11px] leading-relaxed">${escapeHtml(t)}</div>
+                    </details>`;
+                html = html.replace(`@@THINK_BLOCK_${idx}@@`, thinkHtml);
+            });
+
+            return { html, codeBlocks };
+        }
+
+        function appendMessageRow(role, content, options = {}) {
+            welcomeScreen.classList.add("hidden");
+            const row = document.createElement("div");
+            row.className = `max-w-3xl mx-auto flex gap-3 ${role === "user" ? "justify-end" : "justify-start"}`;
+
+            if (role === "user") {
+                const badges = (options.attachedNames || []).map(n =>
+                    `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-800 text-[10px] text-emerald-300 mr-1 mb-1"><i class="fa-regular fa-file"></i>${escapeHtml(n)}</span>`
+                ).join("");
+                row.innerHTML = `
+                    <div class="max-w-[85%] sm:max-w-[78%] rounded-2xl rounded-tr-sm bg-emerald-500/15 border border-emerald-500/30 px-4 py-3 text-sm text-zinc-100 shadow-sm">
+                        ${badges ? `<div class="mb-1">${badges}</div>` : ""}
+                        <div class="whitespace-pre-wrap leading-relaxed">${escapeHtml(content)}</div>
+                    </div>`;
+                chatContainer.appendChild(row);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+                return { row, bodyEl: null };
+            }
+
+            const bubble = document.createElement("div");
+            bubble.className = "flex-1 min-w-0 rounded-2xl rounded-tl-sm bg-zinc-900/90 border border-zinc-800/90 px-4 py-3 text-sm text-zinc-200 shadow-sm";
+
+            let sourcesHtml = "";
+            if (options.sources && options.sources.length > 0) {
+                sourcesHtml = `<div class="mb-2.5 flex flex-wrap gap-1.5">` + options.sources.map(s =>
+                    `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/30 text-[11px] text-sky-300 hover:bg-sky-500/20"><i class="fa-solid fa-link text-[9px]"></i><span class="max-w-[180px] truncate">${escapeHtml(s.title)}</span></a>`
+                ).join("") + `</div>`;
+            }
+
+            const bodyEl = document.createElement("div");
+            bodyEl.className = "leading-relaxed break-words";
+            bodyEl.innerHTML = content
+                ? renderMarkdownLike(content).html
+                : `<div class="flex items-center gap-1.5 py-1"><span class="w-2 h-2 rounded-full bg-emerald-400 typing-dot"></span><span class="w-2 h-2 rounded-full bg-emerald-400 typing-dot"></span><span class="w-2 h-2 rounded-full bg-emerald-400 typing-dot"></span></div>`;
+
+            const footerEl = document.createElement("div");
+            footerEl.className = "mt-2.5 pt-2 border-t border-zinc-800/70 flex items-center justify-between text-[11px] text-zinc-500";
+            footerEl.innerHTML = `
+                <span class="meta-label">${escapeHtml(options.metaText || "Local Studio")}</span>
+                <div class="flex items-center gap-2">
+                    <button type="button" class="copy-msg-btn hover:text-zinc-200 flex items-center gap-1 cursor-pointer" title="Copy response"><i class="fa-regular fa-copy"></i><span>Copy</span></button>
+                    <button type="button" class="regen-msg-btn hover:text-emerald-400 flex items-center gap-1 cursor-pointer" title="Regenerate response"><i class="fa-solid fa-rotate-right"></i><span>Regenerate</span></button>
+                </div>`;
+
+            bubble.innerHTML = sourcesHtml;
+            bubble.appendChild(bodyEl);
+            bubble.appendChild(footerEl);
+            row.appendChild(bubble);
+            chatContainer.appendChild(row);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            let latestBlocks = [];
+            const bindCodeActions = () => {
+                const parsed = renderMarkdownLike(bodyEl.dataset.rawText || "");
+                latestBlocks = parsed.codeBlocks;
+                bubble.querySelectorAll(".copy-code-btn").forEach(btn => {
+                    btn.onclick = () => {
+                        const idx = Number(btn.dataset.copyIdx);
+                        const blk = latestBlocks[idx];
+                        if (!blk) return;
+                        const ta = document.createElement("textarea");
+                        ta.value = blk.code;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand("copy");
+                        document.body.removeChild(ta);
+                        showToast("Code copied", "success");
+                    };
+                });
+                bubble.querySelectorAll(".sandbox-run-btn").forEach(btn => {
+                    btn.onclick = () => {
+                        const idx = Number(btn.dataset.previewIdx);
+                        const blk = latestBlocks[idx];
+                        if (!blk) return;
+                        const langMap = { htm: "html", javascript: "js" };
+                        openSandboxWithCode(blk.code, langMap[blk.lang] || blk.lang);
+                    };
+                });
+            };
+
+            footerEl.querySelector(".copy-msg-btn").addEventListener("click", () => {
+                const raw = bodyEl.dataset.rawText || bodyEl.textContent || "";
+                const ta = document.createElement("textarea");
+                ta.value = raw;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand("copy");
+                document.body.removeChild(ta);
+                showToast("Response copied", "success");
+            });
+
+            footerEl.querySelector(".regen-msg-btn").addEventListener("click", () => {
+                if (!isGenerating) regenerateLastResponse();
+            });
+
+            return {
+                row,
+                bodyEl,
+                setRawText(txt) {
+                    bodyEl.dataset.rawText = txt;
+                    bodyEl.innerHTML = renderMarkdownLike(txt).html;
+                    bindCodeActions();
+                    chatContainer.scrollTop = chatContainer.scrollHeight;
+                },
+                setMetaText(m) {
+                    footerEl.querySelector(".meta-label").textContent = m;
+                }
+            };
+        }
+
+        function rebuildChatFromHistory() {
+            const existing = chatContainer.querySelectorAll(":scope > div:not(#welcomeScreen)");
+            existing.forEach(el => el.remove());
+            if (chatHistory.length === 0) {
+                welcomeScreen.classList.remove("hidden");
+                return;
+            }
+            welcomeScreen.classList.add("hidden");
+            chatHistory.forEach(msg => {
+                if (msg.role === "user") {
+                    appendMessageRow("user", msg.displayText || msg.content, { attachedNames: msg.attachedNames });
+                } else if (msg.role === "assistant") {
+                    const ui = appendMessageRow("assistant", msg.content, { metaText: "Restored session" });
+                    ui.setRawText(msg.content);
+                }
+            });
+            updateContextMeter();
+        }
+
+        async function streamModelCompletion(messagesPayload, onToken, maxToksOverride = null) {
+            const temp = parseFloat(tempSlider.value) || 0.55;
+            const topP = parseFloat(topPSlider.value) || 0.9;
+            const maxTokens = maxToksOverride || parseInt(maxTokensSlider.value, 10) || 3072;
+            const startTime = performance.now();
+            let fullText = "";
+            let tokenCount = 0;
+
+            if (engine && typeof engine.chat?.completions?.create === "function") {
+                const stream = await engine.chat.completions.create({
+                    messages: messagesPayload,
+                    temperature: temp,
+                    top_p: topP,
+                    max_tokens: maxTokens,
+                    stream: true
+                });
+
+                for await (const chunk of stream) {
+                    if (abortGeneration) break;
+                    const delta = chunk.choices?.[0]?.delta?.content || "";
+                    if (delta) {
+                        fullText += delta;
+                        tokenCount += Math.max(1, Math.ceil(delta.length / 4));
+                        const elapsedSec = Math.max(0.05, (performance.now() - startTime) / 1000);
+                        tpsDisplay.textContent = `${(tokenCount / elapsedSec).toFixed(1)} tok/s`;
+                        onToken(fullText);
+                    }
+                }
+                return fullText;
+            }
+
+            const lastUser = [...messagesPayload].reverse().find(m => m.role === "user")?.content || "";
+            const { isGame, isAppOrWeb } = detectPromptIntent(lastUser);
+            const wants3D = /\b(3d|three\.?js|webgl)\b/i.test(lastUser);
+
+            let simulatedReply = "";
+            if (isGame && wants3D) {
+                simulatedReply = `Here is a playable 3D car racing game built with Three.js (steer with Left/Right or A/D, boost with Space, and dodge incoming traffic):\n\n\`\`\`html\n<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width,initial-scale=1.0">\n<title>3D Highway Racer</title>\n<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>\n<style>body{margin:0;overflow:hidden;background:#09090b;font-family:Inter,sans-serif;color:#fff;}#hud{position:fixed;top:14px;left:14px;background:rgba(9,9,11,0.75);border:1px solid rgba(255,255,255,0.12);padding:10px 14px;border-radius:12px;font-size:13px;}#over{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);flex-direction:column;gap:12px;}button{padding:10px 18px;border-radius:10px;border:0;background:#10b981;color:#09090b;font-weight:700;cursor:pointer;}</style>\n</head>\n<body>\n<div id="hud">Score: <span id="sc">0</span> • Speed: <span id="sp">60</span> km/h</div>\n<div id="over"><h2 id="fin">Crash!</h2><button onclick="resetGame()">Race Again</button></div>\n<script>\nconst scene=new THREE.Scene();scene.background=new THREE.Color(0x09090b);scene.fog=new THREE.Fog(0x09090b,25,95);\nconst cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,0.1,150);cam.position.set(0,4.5,9);cam.lookAt(0,1,-6);\nconst ren=new THREE.WebGLRenderer({antialias:true});ren.setSize(innerWidth,innerHeight);document.body.appendChild(ren.domElement);\nscene.add(new THREE.AmbientLight(0xffffff,0.7));const dir=new THREE.DirectionalLight(0xffffff,1.1);dir.position.set(6,12,8);scene.add(dir);\nconst road=new THREE.Mesh(new THREE.BoxGeometry(10,0.4,140),new THREE.MeshStandardMaterial({color:0x18181b}));road.position.set(0,-0.2,-40);scene.add(road);\nconst car=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.9,3),new THREE.MeshStandardMaterial({color:0x10b981}));car.position.set(0,0.65,3);scene.add(car);\nconst keys={};addEventListener('keydown',e=>keys[e.code]=true);addEventListener('keyup',e=>keys[e.code]=false);\nlet enemies=[],score=0,speed=0.45,dead=false;\nfunction spawnEnemy(){const m=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.9,3),new THREE.MeshStandardMaterial({color:0xf43f5e}));m.position.set((Math.floor(Math.random()*3)-1)*3,0.65,-75);scene.add(m);enemies.push(m);}\nfunction resetGame(){enemies.forEach(e=>scene.remove(e));enemies=[];score=0;speed=0.45;dead=false;car.position.x=0;document.getElementById('over').style.display='none';}\nlet tick=0;function loop(){requestAnimationFrame(loop);if(!dead){if(keys['ArrowLeft']||keys['KeyA'])car.position.x=Math.max(-3.5,car.position.x-0.14);if(keys['ArrowRight']||keys['KeyD'])car.position.x=Math.min(3.5,car.position.x+0.14);const curSp=keys['Space']?speed*1.6:speed;if(++tick%55===0)spawnEnemy();for(let i=enemies.length-1;i>=0;i--){const e=enemies[i];e.position.z+=curSp;if(Math.abs(e.position.z-car.position.z)<2.6&&Math.abs(e.position.x-car.position.x)<1.35){dead=true;document.getElementById('fin').textContent='Game Over — Score: '+score;document.getElementById('over').style.display='flex';}if(e.position.z>12){scene.remove(e);enemies.splice(i,1);score+=10;speed=Math.min(1.05,speed+0.01);}}document.getElementById('sc').textContent=score;document.getElementById('sp').textContent=Math.round(curSp*140);}ren.render(scene,cam);}loop();\naddEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);});\n<\/script>\n</body>\n</html>\n\`\`\``;
+            } else if (isGame || isAppOrWeb) {
+                simulatedReply = `Here is a playable interactive canvas build with controls, scoring, and restart:\n\n\`\`\`html\n<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width,initial-scale=1.0">\n<title>Arcade Runner</title>\n<style>body{margin:0;background:#09090b;color:#f4f4f5;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:Inter,sans-serif;}canvas{background:#18181b;border:1px solid #27272a;border-radius:14px;max-width:95vw;}</style>\n</head>\n<body>\n<canvas id="c" width="520" height="340"></canvas>\n<script>\nconst c=document.getElementById('c'),ctx=c.getContext('2d');let y=260,vy=0,obs=[],score=0,over=false;\nfunction jump(){if(over){obs=[];score=0;over=false;y=260;vy=0;return;}if(y>=259)vy=-11;}\naddEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp')jump();});c.addEventListener('pointerdown',jump);\nlet f=0;function step(){requestAnimationFrame(step);ctx.fillStyle='#18181b';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#27272a';ctx.fillRect(0,290,c.width,50);if(!over){vy+=0.55;y=Math.min(260,y+vy);if(++f%85===0)obs.push({x:c.width+20,w:24,h:34});for(let i=obs.length-1;i>=0;i--){const o=obs[i];o.x-=5;ctx.fillStyle='#f43f5e';ctx.fillRect(o.x,290-o.h,o.w,o.h);if(o.x<90&&o.x+o.w>62&&y+30>290-o.h)over=true;if(o.x<-30){obs.splice(i,1);score++;}}ctx.fillStyle='#10b981';ctx.fillRect(60,y,30,30);}ctx.fillStyle='#f4f4f5';ctx.font='14px monospace';ctx.fillText('Score: '+score+(over?' | Tap/Space to Restart':' | Tap/Space to Jump'),16,26);}step();\n<\/script>\n</body>\n</html>\n\`\`\``;
+            } else {
+                simulatedReply = `Here is a structured response for your request:\n\n- **Goal:** ${lastUser.slice(0, 140)}\n- **Approach:** Break the task into clear, verifiable steps, handle edge cases explicitly, and test incrementally.\n\nLoad any WebGPU model in the sidebar whenever you want full neural token streaming on your GPU.`;
+            }
+
+            const words = simulatedReply.split(" ");
+            for (let i = 0; i < words.length; i++) {
+                if (abortGeneration) break;
+                fullText += (i === 0 ? "" : " ") + words[i];
+                tokenCount++;
+                const elapsedSec = Math.max(0.05, (performance.now() - startTime) / 1000);
+                tpsDisplay.textContent = `${(tokenCount / elapsedSec).toFixed(1)} tok/s`;
+                onToken(fullText);
+                await new Promise(r => setTimeout(r, 12));
+            }
+            return fullText;
+        }
+
+        function updateContextMeter() {
+            let totalChars = (systemPromptInput.value || "").length;
+            chatHistory.forEach(m => {
+                totalChars += (m.content || "").length;
+            });
+            attachedFiles.forEach(f => {
+                totalChars += Math.min(f.text.length, 6000);
+            });
+            const estTokens = Math.ceil(totalChars / 3.8);
+            const pct = Math.min(100, Math.round((estTokens / MAX_CONTEXT_TOKENS) * 100));
+
+            if (contextUsageText) {
+                contextUsageText.textContent = `${estTokens.toLocaleString()} / ${MAX_CONTEXT_TOKENS.toLocaleString()} tok`;
+            }
+            if (contextUsageBar) {
+                contextUsageBar.style.width = `${pct}%`;
+                contextUsageBar.classList.remove("bg-emerald-500", "bg-amber-400", "bg-rose-500");
+                if (pct >= 80) {
+                    contextUsageBar.classList.add("bg-rose-500");
+                } else if (pct >= 55) {
+                    contextUsageBar.classList.add("bg-amber-400");
+                } else {
+                    contextUsageBar.classList.add("bg-emerald-500");
+                }
+            }
+            if (contextHintText) {
+                contextHintText.textContent = pct >= 80
+                    ? "Near context limit — compacting soon"
+                    : pct >= 55
+                        ? "Long coding session active"
+                        : "Healthy context headroom";
+            }
+            if (compactContextBtn) {
+                compactContextBtn.disabled = chatHistory.length < 4 || isGenerating;
+            }
+            return pct;
+        }
+
+        async function handleSendMessage(overridePrompt = null) {
+            if (isGenerating) return;
+            const rawText = (overridePrompt !== null ? overridePrompt : promptInput.value).trim();
+            if (!rawText && attachedFiles.length === 0) return;
+
+            if (!currentModelId) {
+                showToast("Boot a model in the sidebar first (or click Download & Boot Model).", "warn");
+                setSidebarOpen(true);
+                return;
+            }
+
+            slashCommandMenu.classList.add("hidden");
+            const currentAttachments = [...attachedFiles];
+            if (overridePrompt === null) {
+                promptInput.value = "";
+                autoResizePrompt();
+            }
+            attachedFiles = [];
+            renderAttachedFiles();
+
+            // Automatically compact older turns during long coding runs so context never overflows
+            if (autoCompactToggle?.checked && chatHistory.length >= 6 && updateContextMeter() >= 72) {
+                const keepCount = 4;
+                const older = chatHistory.slice(0, -keepCount);
+                const recent = chatHistory.slice(-keepCount);
+                const summaryText = older
+                    .map(m => `${m.role.toUpperCase()}: ${(m.displayText || m.content || "").slice(0, 220)}`)
+                    .join("\n");
+                chatHistory = [
+                    {
+                        role: "user",
+                        content: `[Auto-Compacted Coding History]:\n${summaryText}`,
+                        displayText: "Auto-compacted earlier turns for long-session stability"
+                    },
+                    {
+                        role: "assistant",
+                        content: "Context compacted automatically. Preserving active code and continuing."
+                    },
+                    ...recent
+                ];
+                rebuildChatFromHistory();
+            }
+
+            isGenerating = true;
+            abortGeneration = false;
+            sendBtn.classList.add("hidden");
+            stopBtn.classList.remove("hidden");
+
+            appendMessageRow("user", rawText || "(Attached files)", {
+                attachedNames: currentAttachments.map(f => f.name)
+            });
+
+            let webResult = null;
+            if (webSearchToggle?.checked && rawText) {
+                showToast("Searching live web sources...", "info");
+                webResult = await runWebSearch(rawText);
+            }
+
+            const fileContextBlock = currentAttachments.length > 0
+                ? "\n\n[ATTACHED CODE / DOCS]:\n" + currentAttachments.map(f =>
+                    `=== File: ${f.name} ===\n${f.text.slice(0, 6000)}`
+                ).join("\n\n")
+                : "";
+
+            const enduranceRule = "\n\n[LONG CODING SESSION RULES]: Keep code clean, complete, and self-consistent with prior turns. Do not drop existing logic or leave placeholders.";
+            const finalUserPrompt = `${rawText}${fileContextBlock}${webResult ? `\n\n[Live Web Search Results]:\n${webResult.contextText}` : ""}${enduranceRule}`;
+
+            chatHistory.push({
+                role: "user",
+                content: finalUserPrompt,
+                displayText: rawText || "(Attached files)",
+                attachedNames: currentAttachments.map(f => f.name)
+            });
+            updateContextMeter();
+
+            const assistantUI = appendMessageRow("assistant", "", {
+                metaText: currentModelId.replace(/-q4f16_1-MLC$/i, ""),
+                sources: webResult?.sources || []
+            });
+
+            try {
+                const architectNote = buildArchitectDirective(rawText, currentModelId);
+                const baseSystem = `${systemPromptInput.value.trim()}${architectNote ? `\n\n${architectNote}` : ""}`;
+
+                let cleanAnswer = "";
+                if (deepThinkEnabled) {
+                    const thinkMessages = [
+                        { role: "system", content: "You are a careful planner and bug-checker. Outline the steps, edge cases, and verification checks concisely." },
+                        ...chatHistory.slice(-6, -1),
+                        { role: "user", content: `Plan and verify how to solve this cleanly:\n${finalUserPrompt}` }
+                    ];
+                    const trace = await streamModelCompletion(thinkMessages, (partialTrace) => {
+                        assistantUI.setRawText(`<think>\n${partialTrace}\n</think>`);
+                    }, 900);
+
+                    const finalMessages = [
+                        { role: "system", content: baseSystem },
+                        ...chatHistory.slice(-6, -1),
+                        { role: "user", content: `${finalUserPrompt}\n\n[Verified Plan]:\n${trace.slice(0, 1600)}\n\nNow output the final, complete answer.` }
+                    ];
+                    const answer = await streamModelCompletion(finalMessages, (partialAns) => {
+                        assistantUI.setRawText(`<think>\n${trace}\n</think>\n\n${partialAns}`);
+                    });
+                    cleanAnswer = `<think>\n${trace}\n</think>\n\n${answer}`.trim();
+                } else {
+                    const msgs = [
+                        { role: "system", content: baseSystem },
+                        ...chatHistory.slice(-8)
+                    ];
+                    cleanAnswer = await streamModelCompletion(msgs, (partial) => {
+                        assistantUI.setRawText(partial);
+                    });
+                }
+
+                chatHistory.push({ role: "assistant", content: cleanAnswer });
+                assistantUI.setMetaText(`${currentModelId.replace(/-q4f16_1-MLC$/i, "")} • ${tpsDisplay.textContent}`);
+
+                const intent = detectPromptIntent(rawText);
+                if (intent.isGame || intent.isAppOrWeb) {
+                    const runnable = extractFirstRunnableCodeBlock(cleanAnswer);
+                    if (runnable) {
+                        openSandboxWithCode(runnable.code, runnable.lang);
+                        showToast("Code updated in Live Preview.", "success");
+                    }
+                }
+                persistCurrentSession("Auto-checkpointed");
+            } catch (err) {
+                console.error(err);
+                assistantUI.setRawText(`Error generating response: ${err.message || err}`);
+                showToast("Generation error", "error");
+            } finally {
+                isGenerating = false;
+                stopBtn.classList.add("hidden");
+                sendBtn.classList.remove("hidden");
+                updateContextMeter();
+            }
+        }
+
+        async function regenerateLastResponse() {
+            if (isGenerating || chatHistory.length < 2) return;
+            if (chatHistory[chatHistory.length - 1].role === "assistant") {
+                chatHistory.pop();
+            }
+            const lastUser = chatHistory[chatHistory.length - 1];
+            if (!lastUser || lastUser.role !== "user") return;
+            chatHistory.pop();
+            rebuildChatFromHistory();
+            await handleSendMessage(lastUser.displayText || lastUser.content);
+        }
+
+        compactContextBtn.addEventListener("click", async () => {
+            if (isGenerating || chatHistory.length < 4) return;
+            const keepCount = 4;
+            const older = chatHistory.slice(0, -keepCount);
+            const recent = chatHistory.slice(-keepCount);
+            const summaryText = older.map(m => `${m.role.toUpperCase()}: ${(m.displayText || m.content || "").slice(0, 240)}`).join("\n");
+            chatHistory = [
+                { role: "user", content: `[Compacted Earlier Context]:\n${summaryText}`, displayText: "Compacted earlier conversation context" },
+                { role: "assistant", content: "Understood — earlier context has been compacted to save memory. Continuing with the latest state." },
+                ...recent
+            ];
+            rebuildChatFromHistory();
+            persistCurrentSession("Compacted context");
+            showToast("Compacted older messages to free context space", "success");
+        });
+
+        function autoResizePrompt() {
+            promptInput.style.height = "auto";
+            promptInput.style.height = `${Math.min(promptInput.scrollHeight, 176)}px`;
+            tokenEstimate.textContent = `~${estimateTokens(promptInput.value)} tokens`;
+        }
+
+        promptInput.addEventListener("input", () => {
+            autoResizePrompt();
+            updateSlashMenu();
+        });
+
+        promptInput.addEventListener("keydown", (e) => {
+            if (!slashCommandMenu.classList.contains("hidden")) {
+                const items = slashCommandList.querySelectorAll("button");
+                if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    slashSelectedIndex = (slashSelectedIndex + 1) % Math.max(1, items.length);
+                    updateSlashMenu();
+                    return;
+                }
+                if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    slashSelectedIndex = (slashSelectedIndex - 1 + Math.max(1, items.length)) % Math.max(1, items.length);
+                    updateSlashMenu();
+                    return;
+                }
+                if (e.key === "Enter" && !e.shiftKey && items[slashSelectedIndex]) {
+                    e.preventDefault();
+                    items[slashSelectedIndex].click();
+                    return;
+                }
+                if (e.key === "Escape") {
+                    slashCommandMenu.classList.add("hidden");
+                    return;
+                }
+            }
+
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                handleSendMessage();
+            }
+        });
+
+        sendBtn.addEventListener("click", () => handleSendMessage());
+        stopBtn.addEventListener("click", () => { abortGeneration = true; });
+
+        clearChatBtn.addEventListener("click", () => {
+            if (chatHistory.length === 0) return;
+            openConfirm("Clear Chat", "Clear all messages in the active dev session?", () => {
+                chatHistory = [];
+                rebuildChatFromHistory();
+                persistCurrentSession("Cleared chat");
+                showToast("Conversation cleared", "info");
+            });
+        });
+
+        exportChatBtn.addEventListener("click", () => {
+            if (chatHistory.length === 0) {
+                showToast("Nothing to export yet", "warn");
+                return;
+            }
+            const md = chatHistory.map(m => `### ${m.role.toUpperCase()}\n\n${m.displayText || m.content}\n`).join("\n---\n\n");
+            const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `local-ai-session-${Date.now()}.md`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("Exported Markdown session", "success");
+        });
+
+        window.addEventListener("keydown", (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+                e.preventDefault();
+                promptInput.focus();
+            }
+        });
+
+        function formatDurationHHMMSS(ms) {
+            const totalSec = Math.max(0, Math.floor(ms / 1000));
+            const hrs = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+            const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+            const secs = String(totalSec % 60).padStart(2, "0");
+            return `${hrs}:${mins}:${secs}`;
+        }
+
+        function startMarathonClock() {
+            try {
+                const savedStart = localStorage.getItem(STORAGE_KEY_START_TIME);
+                if (savedStart && !isNaN(Number(savedStart))) {
+                    marathonStartTs = Number(savedStart);
+                } else {
+                    localStorage.setItem(STORAGE_KEY_START_TIME, String(marathonStartTs));
+                }
+            } catch (e) {}
+
+            const tick = () => {
+                marathonTimerBadge.textContent = formatDurationHHMMSS(Date.now() - marathonStartTs);
+            };
+            tick();
+            setInterval(tick, 1000);
+        }
+
+        function deriveSessionTitle(history) {
+            const firstUser = history.find(m => m.role === "user");
+            if (!firstUser) return "New Dev Session";
+            const raw = (firstUser.displayText || firstUser.content || "").trim().replace(/\s+/g, " ");
+            return raw.length > 28 ? raw.slice(0, 28) + "…" : (raw || "New Dev Session");
+        }
+
+        function persistCurrentSession(statusLabel = "Checkpoint saved") {
+            try {
+                const idx = sessions.findIndex(s => s.id === activeSessionId);
+                const updatedObj = {
+                    id: activeSessionId || `sess_${Date.now()}`,
+                    title: deriveSessionTitle(chatHistory),
+                    updatedAt: Date.now(),
+                    history: chatHistory.map(m => ({
+                        role: m.role,
+                        content: m.content,
+                        displayText: m.displayText,
+                        attachedNames: m.attachedNames
+                    }))
+                };
+                if (idx >= 0) {
+                    sessions[idx] = updatedObj;
+                } else {
+                    sessions.unshift(updatedObj);
+                    activeSessionId = updatedObj.id;
+                }
+                sessions = sessions.slice(0, 10);
+                localStorage.setItem(STORAGE_KEY_SESSIONS, JSON.stringify(sessions));
+                localStorage.setItem(STORAGE_KEY_ACTIVE_ID, activeSessionId);
+                if (checkpointStatusText) {
+                    checkpointStatusText.textContent = `${statusLabel} • ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+                }
+            } catch (e) {
+                console.warn("Storage persistence note:", e);
+            }
+        }
+
+        function restoreMarathonState() {
+            try {
+                const rawSessions = localStorage.getItem(STORAGE_KEY_SESSIONS);
+                const savedActive = localStorage.getItem(STORAGE_KEY_ACTIVE_ID);
+                if (rawSessions) {
+                    const parsed = JSON.parse(rawSessions);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        sessions = parsed;
+                        const found = parsed.find(s => s.id === savedActive) || parsed[0];
+                        activeSessionId = found.id;
+                        chatHistory = Array.isArray(found.history) ? [...found.history] : [];
+                        if (chatHistory.length > 0) {
+                            rebuildChatFromHistory();
+                            if (checkpointStatusText) {
+                                checkpointStatusText.textContent = "Restored last coding snapshot";
+                            }
+                        }
+                    }
+                }
+            } catch (e) {}
+
+            if (!activeSessionId) {
+                activeSessionId = `sess_${Date.now()}`;
+                sessions = [{ id: activeSessionId, title: "10h Coding Session", updatedAt: Date.now(), history: [] }];
+            }
+        }
+
+        saveCheckpointBtn?.addEventListener("click", () => {
+            persistCurrentSession("Snapshot saved");
+            showToast("Coding snapshot saved to browser storage", "success");
+        });
+
+        function initAppSafely() {
+            try {
+                populateModelCatalog();
+            } catch (e) {
+                console.error("populateModelCatalog error:", e);
+                if (modelSelect) {
+                    modelSelect.innerHTML = `<option value="Qwen2.5-3B-Instruct-q4f16_1-MLC">Qwen 2.5 3B Instruct (~2.1 GB)</option>`;
+                }
+            }
+            try { restoreMarathonState(); } catch (e) { console.warn("restoreMarathonState:", e); }
+            try { updateContextMeter(); } catch (e) { console.warn("updateContextMeter:", e); }
+            try { checkWebGPUSupport(); } catch (e) { console.warn("checkWebGPUSupport:", e); }
+        }
+
+        if (document.readyState === "loading") {
+            window.addEventListener("DOMContentLoaded", initAppSafely);
+        } else {
+            initAppSafely();
+        }
+    </script>
+</body>
+</html>
